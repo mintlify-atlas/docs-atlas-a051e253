@@ -1,0 +1,373 @@
+---
+title: "Register Custom WordPress REST API Routes and Endpoints"
+sidebarTitle: "Custom Endpoints"
+description: "Add custom REST API routes to WordPress using register_rest_route(), permission callbacks, argument schema validation, and WP_REST_Response objects."
+---
+
+WordPress lets you extend the REST API with your own routes using `register_rest_route()`. Custom endpoints follow the same dispatch cycle as built-in ones — they receive a `WP_REST_Request` object, run through a `permission_callback`, execute a handler `callback`, and return either a `WP_REST_Response` or a `WP_Error`. This design means your custom routes get authentication, error handling, CORS headers, and JSON encoding for free, with no extra setup required.
+
+## `register_rest_route()`
+
+All custom routes must be registered inside the `rest_api_init` action hook. Calling `register_rest_route()` before this hook fires triggers a `_doing_it_wrong()` notice.
+
+```php
+/**
+ * Registers a REST API route.
+ *
+ * @param string $route_namespace The first URL segment after the core prefix.
+ *                                Must be unique to your plugin or theme (e.g. 'myplugin/v1').
+ * @param string $route           The route path, relative to the namespace.
+ * @param array  $args            Route configuration: methods, callback, permission_callback, args.
+ * @param bool   $override        Whether to override an existing route. Default false.
+ * @return bool True on success, false on error.
+ */
+function register_rest_route( $route_namespace, $route, $args = array(), $override = false ) {}
+```
+
+<ParamField path="route_namespace" type="string" required>
+  A unique identifier for your plugin or theme, including a version number. For example `myplugin/v1` or `my-theme/v2`. Must not start or end with a slash. Core uses `wp/v2`.
+</ParamField>
+
+<ParamField path="route" type="string" required>
+  The route path, relative to the namespace. Use named capture groups for URL parameters, for example `/items/(?P<id>[\d]+)`. The leading slash is required.
+</ParamField>
+
+<ParamField path="args" type="array" required>
+  An array of endpoint configurations. Can be a single endpoint definition or an array of definitions to attach multiple methods (GET, POST, etc.) to the same route.
+
+  <ParamField path="methods" type="string">
+    HTTP methods this endpoint accepts. Use the `WP_REST_Server` constants: `WP_REST_Server::READABLE` (`GET`), `WP_REST_Server::CREATABLE` (`POST`), `WP_REST_Server::EDITABLE` (`POST, PUT, PATCH`), `WP_REST_Server::DELETABLE` (`DELETE`).
+  </ParamField>
+
+  <ParamField path="callback" type="callable" required>
+    The function or method called when the route matches. Receives a `WP_REST_Request` argument and must return a `WP_REST_Response`, `WP_Error`, or a plain value (which `rest_ensure_response()` wraps automatically).
+  </ParamField>
+
+  <ParamField path="permission_callback" type="callable" required>
+    Called before `callback`. Return `true` to allow the request, `false` or a `WP_Error` to deny it. For public endpoints use `'__return_true'`. Omitting this argument triggers a `_doing_it_wrong()` notice since WordPress 5.5.
+  </ParamField>
+
+  <ParamField path="args" type="array">
+    Schema for URL and query parameters. Each key is a parameter name; the value is an array that can include `type`, `description`, `required`, `default`, `enum`, `validate_callback`, and `sanitize_callback`.
+  </ParamField>
+</ParamField>
+
+<ParamField path="override" type="boolean">
+  Whether to replace an existing route registered to the same path. Defaults to `false`, which merges the new definition with any existing one.
+</ParamField>
+
+## Complete Example: Items Endpoint
+
+The following plugin registers two routes — a collection endpoint (`/myplugin/v1/items`) and a single-item endpoint (`/myplugin/v1/items/{id}`) — with both GET and POST support where applicable:
+
+```php
+<?php
+/**
+ * Plugin Name: My REST Endpoint
+ * Description: Demonstrates custom REST API route registration.
+ */
+
+add_action( 'rest_api_init', 'myplugin_register_routes' );
+
+function myplugin_register_routes() {
+
+    // Collection endpoint: GET (list) and POST (create)
+    register_rest_route(
+        'myplugin/v1',
+        '/items',
+        array(
+            // GET /wp-json/myplugin/v1/items
+            array(
+                'methods'             => WP_REST_Server::READABLE,
+                'callback'            => 'myplugin_get_items',
+                'permission_callback' => '__return_true', // Public read access
+                'args'                => array(
+                    'per_page' => array(
+                        'description'       => 'Maximum number of items to return.',
+                        'type'              => 'integer',
+                        'default'           => 10,
+                        'minimum'           => 1,
+                        'maximum'           => 100,
+                        'sanitize_callback' => 'absint',
+                    ),
+                    'search' => array(
+                        'description'       => 'Filter items by search keyword.',
+                        'type'              => 'string',
+                        'sanitize_callback' => 'sanitize_text_field',
+                    ),
+                ),
+            ),
+            // POST /wp-json/myplugin/v1/items
+            array(
+                'methods'             => WP_REST_Server::CREATABLE,
+                'callback'            => 'myplugin_create_item',
+                'permission_callback' => 'myplugin_create_item_permissions',
+                'args'                => array(
+                    'title' => array(
+                        'description'       => 'The item title.',
+                        'type'              => 'string',
+                        'required'          => true,
+                        'sanitize_callback' => 'sanitize_text_field',
+                    ),
+                    'content' => array(
+                        'description'       => 'The item content.',
+                        'type'              => 'string',
+                        'default'           => '',
+                        'sanitize_callback' => 'wp_kses_post',
+                    ),
+                ),
+            ),
+        )
+    );
+
+    // Single-item endpoint: GET (read), PUT/PATCH (update), DELETE (remove)
+    register_rest_route(
+        'myplugin/v1',
+        '/items/(?P<id>[\d]+)',
+        array(
+            array(
+                'methods'             => WP_REST_Server::READABLE,
+                'callback'            => 'myplugin_get_item',
+                'permission_callback' => '__return_true',
+                'args'                => array(
+                    'id' => array(
+                        'description' => 'Unique identifier for the item.',
+                        'type'        => 'integer',
+                    ),
+                ),
+            ),
+            array(
+                'methods'             => WP_REST_Server::EDITABLE,
+                'callback'            => 'myplugin_update_item',
+                'permission_callback' => 'myplugin_update_item_permissions',
+                'args'                => array(
+                    'id' => array(
+                        'description' => 'Unique identifier for the item.',
+                        'type'        => 'integer',
+                    ),
+                    'title' => array(
+                        'description'       => 'Updated item title.',
+                        'type'              => 'string',
+                        'sanitize_callback' => 'sanitize_text_field',
+                    ),
+                ),
+            ),
+        )
+    );
+}
+
+// -------------------------------------------------------------------
+// Permission callbacks
+// -------------------------------------------------------------------
+
+function myplugin_create_item_permissions( WP_REST_Request $request ) {
+    if ( ! current_user_can( 'publish_posts' ) ) {
+        return new WP_Error(
+            'rest_forbidden',
+            __( 'You do not have permission to create items.' ),
+            array( 'status' => rest_authorization_required_code() )
+        );
+    }
+    return true;
+}
+
+function myplugin_update_item_permissions( WP_REST_Request $request ) {
+    return current_user_can( 'edit_posts' );
+}
+
+// -------------------------------------------------------------------
+// Route callbacks
+// -------------------------------------------------------------------
+
+function myplugin_get_items( WP_REST_Request $request ) {
+    $per_page = $request->get_param( 'per_page' ); // Sanitized by absint above
+    $search   = $request->get_param( 'search' );   // Sanitized by sanitize_text_field above
+
+    // Example: query a custom table or post type
+    $query = new WP_Query( array(
+        'post_type'      => 'my_item',
+        'posts_per_page' => $per_page,
+        's'              => $search,
+        'post_status'    => 'publish',
+    ) );
+
+    $items = array();
+    foreach ( $query->posts as $post ) {
+        $items[] = array(
+            'id'      => $post->ID,
+            'title'   => $post->post_title,
+            'content' => $post->post_content,
+            'link'    => get_permalink( $post->ID ),
+        );
+    }
+
+    $response = new WP_REST_Response( $items, 200 );
+    $response->header( 'X-WP-Total', $query->found_posts );
+
+    return $response;
+}
+
+function myplugin_get_item( WP_REST_Request $request ) {
+    $id   = (int) $request->get_param( 'id' );
+    $post = get_post( $id );
+
+    if ( ! $post || 'my_item' !== $post->post_type ) {
+        return new WP_Error(
+            'rest_item_not_found',
+            __( 'Item not found.' ),
+            array( 'status' => 404 )
+        );
+    }
+
+    return new WP_REST_Response( array(
+        'id'      => $post->ID,
+        'title'   => $post->post_title,
+        'content' => $post->post_content,
+    ), 200 );
+}
+
+function myplugin_create_item( WP_REST_Request $request ) {
+    // get_params() merges URL, query, and body parameters in priority order.
+    $params = $request->get_params();
+
+    $post_id = wp_insert_post( array(
+        'post_type'    => 'my_item',
+        'post_title'   => $params['title'],
+        'post_content' => $params['content'] ?? '',
+        'post_status'  => 'publish',
+    ), true );
+
+    if ( is_wp_error( $post_id ) ) {
+        return $post_id; // WP_Error is returned directly and becomes a 500 response
+    }
+
+    return new WP_REST_Response( array(
+        'id'    => $post_id,
+        'title' => $params['title'],
+    ), 201 );
+}
+
+function myplugin_update_item( WP_REST_Request $request ) {
+    $id   = (int) $request->get_param( 'id' );
+    $post = get_post( $id );
+
+    if ( ! $post ) {
+        return new WP_Error( 'rest_item_not_found', __( 'Item not found.' ), array( 'status' => 404 ) );
+    }
+
+    $title = $request->get_param( 'title' );
+
+    $updated = wp_update_post( array(
+        'ID'         => $id,
+        'post_title' => $title,
+    ), true );
+
+    if ( is_wp_error( $updated ) ) {
+        return $updated;
+    }
+
+    return new WP_REST_Response( array( 'id' => $id, 'title' => $title ), 200 );
+}
+```
+
+## Working with `WP_REST_Request`
+
+Inside any callback, the `WP_REST_Request` object provides access to all parts of the HTTP request:
+
+```php
+function my_endpoint_callback( WP_REST_Request $request ) {
+
+    // Read a single parameter (checks URL params, then query string, then body)
+    $id = $request->get_param( 'id' );
+
+    // Read all parameters merged together
+    $params = $request->get_params();
+
+    // Read query string parameters only
+    $query_params = $request->get_query_params();
+
+    // Read URL (route regex capture) parameters only
+    $url_params = $request->get_url_params();
+
+    // Read the raw request body
+    $raw_body = $request->get_body();
+
+    // Read the body parsed as JSON (Content-Type: application/json)
+    $json_body = $request->get_json_params();
+
+    // Read a specific request header
+    $content_type = $request->get_header( 'Content-Type' );
+
+    // Check the HTTP method
+    $method = $request->get_method(); // 'GET', 'POST', 'PUT', etc.
+
+    // ...
+}
+```
+
+## Building Responses
+
+Return a `WP_REST_Response` to send a successful response with a specific HTTP status code and optional custom headers:
+
+```php
+// 200 OK with data
+return new WP_REST_Response( $data, 200 );
+
+// 201 Created with a Location header
+$response = new WP_REST_Response( $new_item, 201 );
+$response->header( 'Location', rest_url( 'myplugin/v1/items/' . $new_item['id'] ) );
+return $response;
+
+// Return a WP_Error for an error response (WordPress maps it to the appropriate HTTP code)
+return new WP_Error(
+    'myplugin_not_found',
+    __( 'The requested item was not found.' ),
+    array( 'status' => 404 )
+);
+```
+
+<Tip>
+Use `rest_ensure_response()` to wrap any return value — including plain arrays, `WP_Error` objects, and existing `WP_REST_Response` instances — into a consistent `WP_REST_Response`. This is especially useful when calling helper functions that may return different types:
+
+```php
+function myplugin_get_item( WP_REST_Request $request ) {
+    $data = myplugin_build_data( $request->get_param( 'id' ) );
+
+    // rest_ensure_response() handles WP_Error, WP_REST_Response, and plain values
+    return rest_ensure_response( $data );
+}
+```
+</Tip>
+
+## Parameter Validation and Sanitization
+
+The `args` array in your route definition acts as a schema that WordPress validates before your callback runs. If validation fails, WordPress automatically returns a 400 response — your callback is never called.
+
+```php
+'args' => array(
+    'status' => array(
+        'description'       => 'Filter by item status.',
+        'type'              => 'string',
+        'enum'              => array( 'active', 'inactive', 'pending' ),
+        'default'           => 'active',
+        'sanitize_callback' => 'sanitize_text_field',
+        'validate_callback' => function ( $value ) {
+            return in_array( $value, array( 'active', 'inactive', 'pending' ), true );
+        },
+    ),
+    'limit' => array(
+        'description'       => 'Number of results.',
+        'type'              => 'integer',
+        'minimum'           => 1,
+        'maximum'           => 100,
+        'default'           => 20,
+        'sanitize_callback' => 'absint',
+    ),
+    'tag_ids' => array(
+        'description' => 'List of tag IDs to filter by.',
+        'type'        => 'array',
+        'items'       => array( 'type' => 'integer' ),
+        'default'     => array(),
+    ),
+),
+```

@@ -1,0 +1,333 @@
+---
+title: "WordPress Template Tags: Output Content in Theme Files"
+sidebarTitle: "Template Tags"
+description: "Reference for the most-used WordPress template tags covering post content, links, author data, dates, taxonomies, featured images, navigation, and structural hooks."
+---
+
+Template tags are PHP functions designed to be called directly inside WordPress template files. Most of them either echo output immediately (the `the_*` family) or return a value for you to manipulate before displaying (the `get_the_*` family). They are only meaningful inside the WordPress Loop or after a call to `setup_postdata()`, because they rely on the global `$post` object being set to the current item. Understanding which variant to use — and when — is central to writing clean, secure theme templates.
+
+<Note>
+  Functions prefixed with `the_` **echo** their output directly. Functions prefixed with `get_the_` (or `get_`) **return** a string or value that you must echo or assign yourself. Always escape returned values before outputting: use `esc_html()` for plain text, `esc_url()` for URLs, and `wp_kses_post()` for HTML you intend to allow.
+</Note>
+
+## Post Content
+
+### the_ID() / get_the_ID()
+
+```php
+<?php
+// Echo the current post's integer ID.
+the_ID(); // e.g. outputs: 42
+
+// Return the ID for use in attributes or logic.
+$post_id = get_the_ID(); // returns int|false
+echo '<article id="post-' . esc_attr( $post_id ) . '">';
+```
+
+### the_title() / get_the_title()
+
+```php
+<?php
+// Echo the title with optional before/after markup.
+the_title( '<h1 class="entry-title">', '</h1>' );
+
+// Return the title (HTML stripped, not safe for raw output).
+$title = get_the_title();
+echo '<title>' . esc_html( $title ) . ' | ' . get_bloginfo( 'name' ) . '</title>';
+```
+
+### the_content()
+
+```php
+<?php
+// Echo the full post content, applying all content filters.
+// Pass custom "read more" link text as the first argument.
+the_content( __( 'Continue reading &hellip;', 'my-theme' ) );
+```
+
+### the_excerpt()
+
+```php
+<?php
+// Echo the post excerpt (auto-generated or manual).
+// Respects the excerpt length and "more" string filters.
+the_excerpt();
+```
+
+## Links and Permalinks
+
+### the_permalink() / get_permalink()
+
+```php
+<?php
+// Echo the permalink for the current post in the loop.
+// Equivalent to: echo esc_url( get_permalink() );
+the_permalink();
+
+// Return the permalink — use this inside href attributes.
+$url = get_permalink();          // Current post in loop.
+$url = get_permalink( 42 );      // Specific post by ID.
+echo '<a href="' . esc_url( $url ) . '">' . esc_html( get_the_title( 42 ) ) . '</a>';
+```
+
+## Author Information
+
+### the_author()
+
+```php
+<?php
+// Echo the display name of the post's author.
+echo 'Written by ';
+the_author();
+```
+
+### get_the_author_meta()
+
+```php
+<?php
+// Return a specific field from the author's profile.
+// Common fields: 'display_name', 'user_email', 'user_url',
+//                'description', 'first_name', 'last_name'
+$bio         = get_the_author_meta( 'description' );
+$author_url  = get_the_author_meta( 'user_url' );
+
+echo '<p class="author-bio">' . wp_kses_post( $bio ) . '</p>';
+echo '<a href="' . esc_url( $author_url ) . '">Author website</a>';
+```
+
+### get_author_posts_url()
+
+```php
+<?php
+// Return the URL for the author archive page.
+$author_id  = get_the_author_meta( 'ID' );
+$author_url = get_author_posts_url( $author_id );
+
+echo '<a href="' . esc_url( $author_url ) . '">'
+    . esc_html( get_the_author() )
+    . '</a>';
+```
+
+## Date and Time
+
+### the_date() / get_the_date()
+
+```php
+<?php
+// Echo the post date (only once per date — not repeated for adjacent same-day posts).
+the_date( 'F j, Y' );
+
+// Return the date for any post object.
+$date = get_the_date( 'Y-m-d' );        // Current post.
+$date = get_the_date( 'Y-m-d', $post ); // Specific WP_Post object.
+
+echo '<time datetime="' . esc_attr( get_the_date( 'c' ) ) . '">'
+    . esc_html( get_the_date( 'F j, Y' ) )
+    . '</time>';
+```
+
+### the_time()
+
+```php
+<?php
+// Echo the post time using a PHP date format string.
+the_time( 'g:i a' ); // e.g. 3:45 pm
+
+// Use WordPress date/time format settings from Settings > General.
+the_time( get_option( 'time_format' ) );
+```
+
+## Categories and Tags
+
+### the_category()
+
+```php
+<?php
+// Echo a linked list of the post's categories.
+// Separator is the first argument (default: empty, outputs as list items).
+the_category( ', ' ); // e.g. News, WordPress, Tutorials
+```
+
+### the_tags()
+
+```php
+<?php
+// Echo the post's tags with configurable before/separator/after strings.
+the_tags(
+    '<span class="tags-label">' . __( 'Tags: ', 'my-theme' ) . '</span>',
+    ', ',
+    ''
+);
+```
+
+## Featured Images (Post Thumbnails)
+
+### has_post_thumbnail() / the_post_thumbnail()
+
+```php
+<?php
+// Check for a featured image before outputting it.
+if ( has_post_thumbnail() ) {
+    // Echo the <img> element at a registered image size.
+    // Built-in sizes: 'thumbnail', 'medium', 'large', 'full', 'post-thumbnail'
+    the_post_thumbnail( 'large', array(
+        'class' => 'entry-thumbnail',
+        'alt'   => esc_attr( get_the_title() ),
+    ) );
+}
+```
+
+### get_the_post_thumbnail_url()
+
+```php
+<?php
+// Return just the image URL (useful for CSS backgrounds or open graph tags).
+$thumbnail_url = get_the_post_thumbnail_url( get_the_ID(), 'large' );
+
+if ( $thumbnail_url ) {
+    echo '<meta property="og:image" content="' . esc_url( $thumbnail_url ) . '">';
+}
+```
+
+## Navigation
+
+### wp_nav_menu()
+
+```php
+<?php
+// Render a registered navigation menu.
+// The theme_location must be registered via register_nav_menus() in functions.php.
+wp_nav_menu( array(
+    'theme_location'  => 'primary',
+    'menu_class'      => 'nav-menu',
+    'container'       => 'nav',
+    'container_class' => 'main-navigation',
+    'fallback_cb'     => false,
+    'depth'           => 2,
+) );
+```
+
+### previous_posts_link() / next_posts_link()
+
+```php
+<?php
+// Render archive pagination links.
+// previous_posts_link() goes to newer posts; next_posts_link() goes to older posts.
+previous_posts_link( '&laquo; ' . __( 'Newer Posts', 'my-theme' ) );
+next_posts_link( __( 'Older Posts', 'my-theme' ) . ' &raquo;' );
+```
+
+## Structural Hooks and Includes
+
+### wp_head() and wp_footer()
+
+These are **required** in every classic theme. `wp_head()` triggers all actions hooked to `wp_head`, including styles, meta tags, and JSON-LD output. `wp_footer()` triggers `wp_footer` actions, including enqueued scripts.
+
+```php
+<?php
+// In header.php, immediately before </head>:
+wp_head();
+?>
+</head>
+<body <?php body_class(); ?>>
+<?php wp_body_open(); // Required since WP 5.2 for plugins that inject into <body>. ?>
+
+<?php
+// In footer.php, immediately before </body>:
+wp_footer();
+?>
+</body>
+```
+
+### get_header() / get_footer() / get_sidebar()
+
+```php
+<?php
+// Load header.php (or header-{name}.php if a name is given).
+get_header();
+get_header( 'shop' ); // Loads header-shop.php
+
+// Load footer.php (or footer-{name}.php).
+get_footer();
+get_footer( 'minimal' ); // Loads footer-minimal.php
+
+// Load sidebar.php (or sidebar-{name}.php).
+get_sidebar();
+get_sidebar( 'shop' ); // Loads sidebar-shop.php
+```
+
+## CSS Class Helpers
+
+### body_class() and post_class()
+
+```php
+<?php
+// Output space-separated CSS classes on <body>.
+// WordPress adds classes for the current template, post type, page slug, etc.
+// Pass a string or array to add custom classes.
+?>
+<body <?php body_class( 'custom-class another-class' ); ?>>
+
+<?php
+// Output CSS classes on a post wrapper element.
+// WordPress adds classes for post format, status, sticky, etc.
+?>
+<article id="post-<?php the_ID(); ?>" <?php post_class( 'my-card' ); ?>>
+```
+
+## Complete Loop Example
+
+The following shows how the template tags above fit together in a typical archive loop:
+
+```php
+<?php if ( have_posts() ) : ?>
+    <?php while ( have_posts() ) : the_post(); ?>
+
+        <article id="post-<?php the_ID(); ?>" <?php post_class(); ?>>
+
+            <?php if ( has_post_thumbnail() ) : ?>
+                <a href="<?php the_permalink(); ?>">
+                    <?php the_post_thumbnail( 'medium_large' ); ?>
+                </a>
+            <?php endif; ?>
+
+            <header class="entry-header">
+                <h2 class="entry-title">
+                    <a href="<?php the_permalink(); ?>"><?php the_title(); ?></a>
+                </h2>
+                <p class="entry-meta">
+                    <?php
+                    printf(
+                        /* translators: 1: author link, 2: date */
+                        esc_html__( 'By %1$s on %2$s', 'my-theme' ),
+                        '<a href="' . esc_url( get_author_posts_url( get_the_author_meta( 'ID' ) ) ) . '">'
+                            . esc_html( get_the_author() ) . '</a>',
+                        '<time datetime="' . esc_attr( get_the_date( 'c' ) ) . '">'
+                            . esc_html( get_the_date() ) . '</time>'
+                    );
+                    ?>
+                </p>
+            </header>
+
+            <div class="entry-summary">
+                <?php the_excerpt(); ?>
+            </div>
+
+            <footer class="entry-footer">
+                <?php the_category( ', ' ); ?>
+                <?php the_tags( ' | Tags: ', ', ', '' ); ?>
+            </footer>
+
+        </article>
+
+    <?php endwhile; ?>
+
+    <nav class="posts-navigation">
+        <?php previous_posts_link( '&laquo; Newer' ); ?>
+        <?php next_posts_link( 'Older &raquo;' ); ?>
+    </nav>
+
+<?php else : ?>
+    <p><?php esc_html_e( 'No posts found.', 'my-theme' ); ?></p>
+<?php endif; ?>
+```

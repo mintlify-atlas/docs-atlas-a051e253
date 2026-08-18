@@ -1,0 +1,69 @@
+---
+title: "WordPress: Open-Source CMS and Developer Framework"
+sidebarTitle: "Introduction"
+description: "WordPress powers 40%+ of the web as a GPL-licensed platform for building plugins, themes, REST APIs, and block-based experiences with PHP."
+---
+
+WordPress is an open-source content management system and application framework built on PHP and MySQL, released under the GNU General Public License (GPL) version 2 or later. Originally created as a blogging platform, it has evolved into a full-featured developer toolkit where you can build anything from simple marketing sites to complex headless applications — extending core behavior through plugins, controlling presentation through themes, consuming and publishing data through the REST API, and authoring rich content through the block editor (Gutenberg).
+
+## What Developers Can Build
+
+WordPress exposes four primary extension surfaces, each with its own API and conventions:
+
+- **Plugins** — Standalone PHP packages that add or modify functionality using the hooks system (`add_action`, `add_filter`). Plugins live in `wp-content/plugins/` and are activated per-site without touching core files.
+- **Themes** — Template layers that control HTML output, page layout, and visual design. Themes reside in `wp-content/themes/` and can range from classic PHP templates to modern block themes built entirely with JSON and HTML block markup.
+- **REST API** — A fully-featured JSON HTTP API available at `/wp-json/wp/v2/` that exposes posts, users, media, taxonomies, and custom endpoints — enabling decoupled frontends and mobile applications.
+- **Block Editor** — A React-based editing interface where blocks are registered in PHP and JavaScript. Custom blocks and block patterns let you ship structured, reusable content components.
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="bolt" href="/quickstart">
+    Install WordPress and write your first plugin in minutes.
+  </Card>
+  <Card title="Plugin Development" icon="puzzle-piece" href="/plugins/overview">
+    Learn actions, filters, shortcodes, and the Settings API.
+  </Card>
+  <Card title="Theme Development" icon="paintbrush" href="/themes/overview">
+    Build classic and block themes with template hierarchy and theme.json.
+  </Card>
+  <Card title="REST API" icon="webhook" href="/rest-api/overview">
+    Register custom routes, authentication, and work with the WP_REST_Request object.
+  </Card>
+</CardGroup>
+
+## Core Architecture
+
+WordPress organizes its codebase into three top-level directories, each with a distinct role:
+
+| Directory | Purpose |
+|---|---|
+| `wp-includes/` | Core library: functions, classes, hooks, and the plugin/theme APIs. Never modified directly. |
+| `wp-admin/` | The administration dashboard, including the installer (`install.php`), post editor, and settings screens. |
+| `wp-content/` | Your workspace: `plugins/`, `themes/`, `uploads/`, and optional `mu-plugins/` for must-use code. |
+
+All WordPress customization happens inside `wp-content/` or through configuration in `wp-config.php`. Core files in `wp-includes/` and `wp-admin/` are replaced wholesale on every update.
+
+## The Hooks System
+
+The hooks system is the architectural backbone of all WordPress extension. Every plugin and theme communicates with core — and with each other — through two primitives:
+
+- **Actions** (`do_action` / `add_action`) — Fire at specific lifecycle moments (e.g., `init`, `wp_enqueue_scripts`, `save_post`) so plugins can run side-effect code.
+- **Filters** (`apply_filters` / `add_filter`) — Pass a value through a chain of callbacks, allowing any plugin to read or transform data before it is used.
+
+```php
+// Hook a callback to the 'init' action
+add_action( 'init', function() {
+    // Runs after WordPress has loaded but before headers are sent
+    register_post_type( 'product', [ 'public' => true, 'label' => 'Products' ] );
+} );
+
+// Hook a callback to the 'the_title' filter
+add_filter( 'the_title', function( string $title ): string {
+    return strtoupper( $title );
+} );
+```
+
+Because hooks are registered at runtime in plain PHP, they require no build step and work across every hosting environment. Understanding the hook lifecycle — when each action fires and what each filter receives — is the foundation for all plugin and theme development.
+
+<Note>
+  WordPress fires hooks in a deterministic order based on priority (default `10`) and the order in which files are loaded. Plugins in `wp-content/plugins/` load after `mu-plugins/` and before the active theme's `functions.php`.
+</Note>

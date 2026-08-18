@@ -1,0 +1,173 @@
+---
+title: "WordPress Taxonomies: Categories, Tags, and Custom Groups"
+sidebarTitle: "Taxonomies"
+description: "Understand WordPress taxonomies, the built-in category and post_tag systems, and how to query terms with get_terms(), get_the_terms(), and wp_get_post_terms()."
+---
+
+Taxonomies give you a structured way to group and classify posts. Every taxonomy is made up of **terms** — the individual labels like "News", "PHP", or "Featured" — and those terms are linked to posts through a many-to-many relationship stored in the `wp_term_relationships` table. WordPress ships with two taxonomies and lets you register as many custom ones as your data model requires.
+
+## Built-in Taxonomies
+
+<CardGroup cols={2}>
+  <Card title="category" icon="folder">
+    **Hierarchical.** Categories can have parent–child relationships (e.g. *Technology → JavaScript*). Every post must have at least the default "Uncategorized" category unless you configure otherwise.
+  </Card>
+  <Card title="post_tag" icon="tag">
+    **Flat (non-hierarchical).** Tags have no parent–child structure. They are free-form labels added to posts to describe specific topics at a granular level.
+  </Card>
+</CardGroup>
+
+The key distinction between the two types:
+
+| Feature | Hierarchical (`category`) | Flat (`post_tag`) |
+|---|---|---|
+| Parent terms | ✅ Supported | ❌ Not supported |
+| Default term required | ✅ Yes (Uncategorized) | ❌ No |
+| UI widget | Checkbox list | Free-text input with suggestions |
+| Typical use | Broad content sections | Specific keywords |
+
+---
+
+## Querying Terms
+
+### `get_terms()` — Query terms directly
+
+```php
+// Signature from wp-includes/taxonomy.php
+get_terms( $args = array(), $deprecated = '' )
+```
+
+`get_terms()` returns an array of `WP_Term` objects (or a `WP_Error` if the taxonomy is invalid). Pass an array of arguments to control ordering, counts, parent filtering, and more.
+
+```php
+<?php
+// Get all published categories ordered alphabetically.
+$categories = get_terms( [
+    'taxonomy'   => 'category',
+    'orderby'    => 'name',
+    'order'      => 'ASC',
+    'hide_empty' => true,   // Skip terms with no published posts.
+] );
+
+if ( ! is_wp_error( $categories ) ) {
+    foreach ( $categories as $term ) {
+        printf(
+            '<a href="%s">%s (%d)</a>',
+            esc_url( get_term_link( $term ) ),
+            esc_html( $term->name ),
+            (int) $term->count
+        );
+    }
+}
+```
+
+<Tabs>
+  <Tab title="Get child terms">
+    ```php
+    <?php
+    // Retrieve only direct children of the "Technology" category (ID 12).
+    $children = get_terms( [
+        'taxonomy' => 'category',
+        'parent'   => 12,
+    ] );
+    ```
+  </Tab>
+  <Tab title="Get terms by slug">
+    ```php
+    <?php
+    // Look up a specific term by its slug.
+    $terms = get_terms( [
+        'taxonomy' => 'post_tag',
+        'slug'     => [ 'wordpress', 'php' ],
+    ] );
+    ```
+  </Tab>
+  <Tab title="Count only">
+    ```php
+    <?php
+    // Count total published tags without fetching objects.
+    $count = get_terms( [
+        'taxonomy'   => 'post_tag',
+        'hide_empty' => true,
+        'fields'     => 'count',
+    ] );
+    echo (int) $count; // integer
+    ```
+  </Tab>
+</Tabs>
+
+### `get_the_terms()` — Terms attached to a post
+
+```php
+// Signature from wp-includes/category-template.php
+get_the_terms( $post, $taxonomy )
+```
+
+Use `get_the_terms()` inside or outside the Loop to retrieve the terms of a given taxonomy that are attached to a specific post. Returns an array of `WP_Term` objects, `false` if the post has no terms, or `WP_Error` on failure.
+
+```php
+<?php
+$post_id = get_the_ID(); // or any post ID.
+
+$tags = get_the_terms( $post_id, 'post_tag' );
+
+if ( $tags && ! is_wp_error( $tags ) ) {
+    $tag_names = array_map( fn( WP_Term $t ) => esc_html( $t->name ), $tags );
+    echo 'Tags: ' . implode( ', ', $tag_names );
+}
+```
+
+### `wp_get_post_terms()` — Terms with field control
+
+```php
+// Signature from wp-includes/post.php
+wp_get_post_terms( $post_id = 0, $taxonomy = 'post_tag', $args = array() )
+```
+
+`wp_get_post_terms()` wraps `wp_get_object_terms()` and gives you fine-grained control over which fields are returned via the `fields` argument.
+
+```php
+<?php
+// Retrieve only the names of the categories attached to post 42.
+$category_names = wp_get_post_terms( 42, 'category', [
+    'fields' => 'names',
+] );
+
+// Returns: [ 'News', 'Technology' ]
+foreach ( $category_names as $name ) {
+    echo esc_html( $name ) . '<br>';
+}
+```
+
+<Note>
+  `get_the_terms()` uses the object cache on repeated calls within the same request,
+  making it more efficient than `wp_get_post_terms()` when you only need the full
+  term objects and are calling it in a Loop context.
+</Note>
+
+---
+
+## `WP_Term` Object Properties
+
+Each term returned by the functions above is a `WP_Term` instance with these key properties:
+
+| Property | Type | Description |
+|---|---|---|
+| `term_id` | `int` | Unique ID for this term |
+| `name` | `string` | Human-readable label |
+| `slug` | `string` | URL-safe identifier |
+| `taxonomy` | `string` | Taxonomy slug this term belongs to |
+| `description` | `string` | Optional description text |
+| `parent` | `int` | Parent term ID; `0` for top-level terms |
+| `count` | `int` | Number of posts with this term |
+
+---
+
+## Custom Taxonomies
+
+Beyond categories and tags, WordPress lets you define taxonomies that model any classification your content needs — genres for books, locations for events, or ingredient groups for recipes.
+
+<Card title="Registering Custom Taxonomies" icon="tags" href="/plugins/custom-taxonomies">
+  See how to call `register_taxonomy()` with hierarchical settings, REST API
+  support, custom labels, and rewrite rules in the Custom Taxonomies guide.
+</Card>

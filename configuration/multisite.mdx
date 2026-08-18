@@ -1,0 +1,227 @@
+---
+title: "WordPress Multisite: Run a Network of Sites"
+sidebarTitle: "Multisite"
+description: "Enable WordPress Multisite to manage a network of sites from one install. Covers subdomain vs. subdirectory setup, required constants, and network-aware PHP functions."
+---
+
+WordPress Multisite turns a single WordPress installation into a network of independent sites, each with its own content, settings, themes, and plugins — all sharing one codebase and one database. A super admin manages the entire network from the **Network Admin** panel, while individual site admins manage their own sites without access to network-wide settings. This architecture is ideal for university networks, SaaS blog platforms, agency client portals, and any scenario where spinning up a new site should take seconds rather than hours.
+
+## Prerequisites
+
+Before enabling Multisite, make sure your environment meets these requirements:
+
+<CardGroup cols={2}>
+  <Card title="Clean WordPress install" icon="wordpress">
+    Enable Multisite on a fresh install or before significant content exists. Migrating an existing single-site database to a network is possible but non-trivial.
+  </Card>
+  <Card title="URL rewriting" icon="arrows-repeat">
+    Apache needs `mod_rewrite` enabled and `AllowOverride All` set for the WordPress directory. Nginx needs a rewrite block equivalent to WordPress's default `.htaccess` rules.
+  </Card>
+  <Card title="No active caching plugins" icon="ban">
+    Deactivate all plugins before running the Network Setup wizard. Re-activate them after completing the setup and verifying the network is working.
+  </Card>
+  <Card title="PHP and MySQL permissions" icon="database">
+    The database user needs `CREATE TABLE` privileges — the network setup creates per-site tables with prefixes like `wp_2_posts`, `wp_3_posts`, etc.
+  </Card>
+</CardGroup>
+
+## Step-by-Step Network Setup
+
+<Steps>
+  ### Add the WP_ALLOW_MULTISITE constant
+
+  Open `wp-config.php` and add the following line **above** the `/* That's all, stop editing! */` comment. This constant enables the Network Setup menu in WordPress admin without activating Multisite yet.
+
+  ```php wp-config.php
+  define( 'WP_ALLOW_MULTISITE', true );
+  ```
+
+  ### Run the Network Setup wizard
+
+  In the WordPress admin, go to **Tools → Network Setup**. Choose either **Sub-domains** or **Sub-directories** (see [Subdomain vs. Subdirectory](#subdomain-vs-subdirectory) below), fill in your network title and admin email, then click **Install**.
+
+  WordPress will display two blocks of code to add to your `wp-config.php` and `.htaccess` (or Nginx config). Do **not** skip this step — the constants shown are specific to your domain and database.
+
+  ### Add the network constants to wp-config.php
+
+  Replace the `WP_ALLOW_MULTISITE` line with the full set of constants WordPress generated for you. A typical output looks like this:
+
+  ```php wp-config.php
+  define( 'MULTISITE', true );
+  define( 'SUBDOMAIN_INSTALL', false );  // true for subdomain, false for subdirectory
+  define( 'DOMAIN_CURRENT_SITE', 'example.com' );
+  define( 'PATH_CURRENT_SITE', '/' );
+  define( 'SITE_ID_CURRENT_SITE', 1 );
+  define( 'BLOG_ID_CURRENT_SITE', 1 );
+  ```
+
+  ### Update .htaccess (Apache)
+
+  Replace the existing WordPress `.htaccess` rewrite block with the network-aware version WordPress shows in the wizard. For a subdirectory install it looks like:
+
+  ```apache .htaccess
+  RewriteEngine On
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+  RewriteBase /
+  RewriteRule ^index\.php$ - [L]
+
+  # Add a trailing slash to /wp-admin.
+  RewriteRule ^([_0-9a-zA-Z-]+/)?wp-admin$ $1wp-admin/ [R=301,L]
+
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+  RewriteRule ^([_0-9a-zA-Z-]+/)?(wp-(content|admin|includes).*) $2 [L]
+  RewriteRule ^([_0-9a-zA-Z-]+/)?(.*\.php)$ $2 [L]
+  RewriteRule . index.php [L]
+  ```
+
+  ### Log back in and verify
+
+  After saving both files, WordPress will ask you to log in again. Navigate to **My Sites → Network Admin → Sites** to see your network's default site. Add a new site to confirm everything is working end-to-end.
+</Steps>
+
+## Network Constants Reference
+
+These constants are defined in `wp-config.php` after Network Setup and are read at bootstrap time in `wp-includes/ms-load.php` by `ms_load_current_site_and_network()`.
+
+```php wp-config.php
+/**
+ * Activates WordPress Multisite mode.
+ * Must be true for any of the other multisite constants to take effect.
+ */
+define( 'MULTISITE', true );
+
+/**
+ * true  = subdomain install  (site1.example.com, site2.example.com)
+ * false = subdirectory install (example.com/site1/, example.com/site2/)
+ */
+define( 'SUBDOMAIN_INSTALL', false );
+
+/**
+ * The primary domain of the network.
+ * Used by ms_load_current_site_and_network() to bootstrap $current_site.
+ */
+define( 'DOMAIN_CURRENT_SITE', 'example.com' );
+
+/**
+ * The path of the network on the domain.
+ * Usually '/' unless WordPress lives in a subdirectory.
+ */
+define( 'PATH_CURRENT_SITE', '/' );
+
+/**
+ * The numeric ID of the network (wp_site.id).
+ * Almost always 1 for single-network installs.
+ */
+define( 'SITE_ID_CURRENT_SITE', 1 );
+
+/**
+ * The blog_id of the network's main site (wp_blogs.blog_id).
+ * Almost always 1 for single-network installs.
+ */
+define( 'BLOG_ID_CURRENT_SITE', 1 );
+```
+
+## Subdomain vs. Subdirectory
+
+<Tabs>
+  <Tab title="Subdomain Install">
+    Each site in the network gets its own subdomain: `site1.example.com`, `site2.example.com`. The main site remains at `example.com`.
+
+    **Set in wp-config.php:**
+    ```php
+    define( 'SUBDOMAIN_INSTALL', true );
+    ```
+
+    **Advantages:**
+    - Cookies are isolated per site by default (no cross-site auth leakage).
+    - Each site can be pointed to different CDN or caching layers.
+    - Cleaner URLs — no nested paths.
+
+    **Considerations:**
+    - Requires a DNS wildcard record (`*.example.com → server IP`).
+    - SSL certificates must cover wildcards (`*.example.com`) or use a multi-SAN cert.
+    - Cannot be used on `localhost` or bare IP addresses without local DNS overrides.
+
+    <Note>
+      A wildcard DNS record (`*.example.com`) must be configured at your DNS provider before activating subdomain mode. Without it, newly created sites will be unreachable — DNS lookups for `newsite.example.com` will fail at the resolver level before WordPress ever receives the request.
+    </Note>
+  </Tab>
+  <Tab title="Subdirectory Install">
+    Each site gets a path under the main domain: `example.com/site1/`, `example.com/site2/`. The main site remains at `example.com/`.
+
+    **Set in wp-config.php:**
+    ```php
+    define( 'SUBDOMAIN_INSTALL', false );
+    ```
+
+    **Advantages:**
+    - No DNS changes required — works immediately on any domain.
+    - Easier local development (works on `localhost`).
+    - One SSL certificate covers the entire network.
+
+    **Considerations:**
+    - Subdirectory installs cannot be used on WordPress installations that are more than one month old (WordPress enforces this to avoid URL conflicts with existing content).
+    - URL structure may conflict with existing pages or custom rewrite rules.
+  </Tab>
+</Tabs>
+
+## Network-Aware Functions
+
+Once Multisite is active, WordPress provides a set of functions for querying and switching network context at runtime. These are commonly used in plugins that need to operate on multiple sites within a single request.
+
+<AccordionGroup>
+  <Accordion title="is_multisite()">
+    Returns `true` if the current WordPress install is running as a Multisite network. Use this as a guard before calling any network-specific function.
+
+    ```php
+    if ( is_multisite() ) {
+        // Network-specific logic here.
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="get_current_blog_id()">
+    Returns the integer ID of the currently active site (`wp_blogs.blog_id`). On a non-Multisite install, always returns `1`.
+
+    ```php
+    $current_site_id = get_current_blog_id(); // e.g. 3
+    ```
+  </Accordion>
+
+  <Accordion title="switch_to_blog( $blog_id )">
+    Switches the global WordPress context (database prefix, options cache, `$wpdb` table names) to the site identified by `$blog_id`. Everything that follows — `get_option()`, `WP_Query`, `get_posts()`, etc. — will operate against that site's data.
+
+    Always pair with `restore_current_blog()` to avoid leaving WordPress in a partially switched state.
+
+    ```php
+    switch_to_blog( 3 );
+
+    $posts = get_posts( [
+        'post_type'      => 'post',
+        'posts_per_page' => 5,
+    ] );
+
+    restore_current_blog();
+    ```
+  </Accordion>
+
+  <Accordion title="restore_current_blog()">
+    Restores the previous blog context after a call to `switch_to_blog()`. Internally pops the last entry off the `$_wp_switched_stack` global. If you call `switch_to_blog()` in a nested loop, call `restore_current_blog()` the same number of times.
+
+    ```php
+    $sites = get_sites( [ 'number' => 0 ] );
+
+    foreach ( $sites as $site ) {
+        switch_to_blog( $site->blog_id );
+        update_option( 'my_plugin_version', '2.0.0' );
+        restore_current_blog();
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+<Warning>
+  `switch_to_blog()` is a powerful tool but carries overhead: it flushes and rebuilds parts of the WordPress object cache on every call. Avoid calling it inside tight loops over large numbers of sites. For bulk operations, consider running them as WP-CLI commands or batched background jobs.
+</Warning>

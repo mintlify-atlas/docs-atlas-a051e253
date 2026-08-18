@@ -1,0 +1,149 @@
+{
+  "projectType": "framework",
+  "projectName": "WordPress",
+  "projectDescription": "WordPress is an open-source PHP content management framework powering websites and blogs with a plugin/theme extension system, block editor, REST API, and a rich set of hooks for customization.",
+  "theme": "maple",
+  "primaryColor": "#34343c",
+  "lightColor": null,
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Getting Started",
+        "groups": [
+          {
+            "group": "Introduction",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "requirements"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/hooks",
+              "concepts/post-types",
+              "concepts/taxonomies",
+              "concepts/the-loop"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/wp-config",
+              "configuration/constants",
+              "configuration/multisite"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Plugin Development",
+        "groups": [
+          {
+            "group": "Plugin Basics",
+            "pages": [
+              "plugins/overview",
+              "plugins/hooks-actions-filters",
+              "plugins/shortcodes",
+              "plugins/settings-api"
+            ]
+          },
+          {
+            "group": "Data & Queries",
+            "pages": [
+              "plugins/wp-query",
+              "plugins/custom-post-types",
+              "plugins/custom-taxonomies",
+              "plugins/options-api"
+            ]
+          },
+          {
+            "group": "Blocks",
+            "pages": [
+              "plugins/blocks-overview",
+              "plugins/register-block-type",
+              "plugins/block-attributes"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Theme Development",
+        "groups": [
+          {
+            "group": "Theme Basics",
+            "pages": [
+              "themes/overview",
+              "themes/template-hierarchy",
+              "themes/template-tags"
+            ]
+          },
+          {
+            "group": "Block Themes",
+            "pages": [
+              "themes/block-themes",
+              "themes/theme-json",
+              "themes/child-themes"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "REST API",
+        "groups": [
+          {
+            "group": "REST API Overview",
+            "pages": [
+              "rest-api/overview",
+              "rest-api/authentication",
+              "rest-api/endpoints"
+            ]
+          },
+          {
+            "group": "Extending the API",
+            "pages": [
+              "rest-api/custom-endpoints",
+              "rest-api/custom-fields"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Plugin & theme extension system with actions and filters",
+    "Block editor (Gutenberg) with custom block registration",
+    "REST API with built-in endpoints for all core resources",
+    "Custom post types and taxonomies",
+    "WP_Query for flexible content retrieval",
+    "Shortcode API for embeddable content macros",
+    "Options and Settings APIs for persistent configuration",
+    "Multisite network support",
+    "Roles and capabilities system",
+    "Template hierarchy for theme developers"
+  ],
+  "publicApiSurface": [
+    "add_action()",
+    "add_filter()",
+    "do_action()",
+    "apply_filters()",
+    "register_post_type()",
+    "register_taxonomy()",
+    "WP_Query",
+    "get_posts()",
+    "get_post()",
+    "add_shortcode()",
+    "register_block_type()",
+    "get_option() / update_option()",
+    "current_user_can()",
+    "wp_register_style() / wp_enqueue_style()",
+    "wp_register_script() / wp_enqueue_script()",
+    "register_activation_hook()",
+    "register_deactivation_hook()",
+    "WP_REST_Controller",
+    "register_rest_route()",
+    "WP_Theme / wp_get_theme()"
+  ]
+}

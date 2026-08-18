@@ -1,47 +1,171 @@
 ---
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+title: "Get Started with WordPress: Install and Build in Minutes"
+sidebarTitle: "Quickstart"
+description: "Download WordPress, configure a database, run the famous 5-minute installer, and write your first plugin with add_action in under an hour."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
-
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
-
-## Prerequisites
-
-Before you begin, you must have:
-
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
-
-## Get started
+WordPress ships with what the project calls its "famous five-minute install" — a lightweight web-based wizard that creates all required database tables and writes your initial configuration. This guide walks through every step from downloading the archive to shipping a working plugin that hooks into the WordPress lifecycle, so you have a real foundation to build on from day one.
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
 
-    ```bash
-    npm install your-package
-    ```
-  </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
+### Download and Extract WordPress
 
-    ```bash
-    your-cli init
-    ```
-  </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
+Visit [wordpress.org/download](https://wordpress.org/download/) and grab the latest `.zip` or `.tar.gz` archive. Extract it into your web server's document root (or a subdirectory for a path-based install).
 
-    ```bash
-    your-cli start
-    ```
-  </Step>
-</Steps>
+```bash
+# Extract to the current directory
+tar -xzf wordpress-latest.tar.gz
+
+# Move all files to your document root
+mv wordpress/* /var/www/html/
+```
+
+The extracted archive produces a single `wordpress/` directory containing `wp-admin/`, `wp-includes/`, `wp-content/`, and top-level bootstrap files including `wp-load.php` and `wp-config-sample.php`.
 
 <Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
-
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
+  For local development, tools like [Local](https://localwp.com/), XAMPP, WAMP, and the official [WordPress Docker image](https://hub.docker.com/_/wordpress) handle the extraction and server configuration for you. See [Requirements](/requirements) for full environment options.
 </Tip>
+
+### Create a MySQL Database
+
+WordPress needs a dedicated database and a user with full privileges on it. Run these commands in your MySQL or MariaDB client:
+
+```sql
+CREATE DATABASE my_wordpress_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'wp_user'@'localhost' IDENTIFIED BY 'strong_password_here';
+GRANT ALL PRIVILEGES ON my_wordpress_db.* TO 'wp_user'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+Note the database name, username, password, and host — you will need them in the next step. For most shared hosting and local environments the host is `localhost`.
+
+### Configure wp-config.php
+
+Copy `wp-config-sample.php` to `wp-config.php` in the WordPress root and fill in your database credentials. The four required constants, taken directly from `wp-config-sample.php`, are:
+
+```php
+// ** Database settings - You can get this info from your web host ** //
+
+/** The name of the database for WordPress */
+define( 'DB_NAME', 'my_wordpress_db' );
+
+/** Database username */
+define( 'DB_USER', 'wp_user' );
+
+/** Database password */
+define( 'DB_PASSWORD', 'strong_password_here' );
+
+/** Database hostname */
+define( 'DB_HOST', 'localhost' );
+
+/** Database charset to use in creating database tables. */
+define( 'DB_CHARSET', 'utf8mb4' );
+
+/** The database collate type. Don't change this if in doubt. */
+define( 'DB_COLLATE', '' );
+```
+
+You should also replace the placeholder authentication keys and salts further down in the file. Generate real values from the [WordPress.org secret-key service](https://api.wordpress.org/secret-key/1.1/salt/) and paste them in:
+
+```php
+define( 'AUTH_KEY',         'your-unique-phrase-here' );
+define( 'SECURE_AUTH_KEY',  'your-unique-phrase-here' );
+define( 'LOGGED_IN_KEY',    'your-unique-phrase-here' );
+define( 'NONCE_KEY',        'your-unique-phrase-here' );
+define( 'AUTH_SALT',        'your-unique-phrase-here' );
+define( 'SECURE_AUTH_SALT', 'your-unique-phrase-here' );
+define( 'LOGGED_IN_SALT',   'your-unique-phrase-here' );
+define( 'NONCE_SALT',       'your-unique-phrase-here' );
+```
+
+<Warning>
+  Never commit `wp-config.php` to version control. It contains database credentials and security keys. Add it to `.gitignore` immediately.
+</Warning>
+
+### Run the Web Installer
+
+Open `http://yourdomain.com/wp-admin/install.php` in your browser. The installer (`wp-admin/install.php`) verifies your PHP version and database connection, then creates all required tables using the `wp_install()` function from `wp-admin/includes/upgrade.php`.
+
+Fill in the setup form:
+
+| Field | Notes |
+|---|---|
+| **Site Title** | The display name for your site; editable later under Settings → General. |
+| **Username** | Your administrator login. Avoid `admin` for security. |
+| **Password** | A strong password is required; the installer enforces this. |
+| **Your Email** | Used for admin notifications and password recovery. |
+| **Search Engine Visibility** | Uncheck on development environments. |
+
+Click **Install WordPress**. On success, the installer displays your credentials and links to the login page at `/wp-login.php`.
+
+### Write Your First Plugin
+
+Create a new directory and PHP file inside `wp-content/plugins/`. WordPress discovers plugins by scanning that directory for PHP files containing a valid plugin header comment.
+
+```bash
+mkdir wp-content/plugins/my-first-plugin
+touch wp-content/plugins/my-first-plugin/my-first-plugin.php
+```
+
+Open `my-first-plugin.php` and add the plugin header and a simple `add_action` call:
+
+```php
+<?php
+/**
+ * Plugin Name:       My First Plugin
+ * Plugin URI:        https://example.com/my-first-plugin
+ * Description:       A minimal WordPress plugin demonstrating the hooks system.
+ * Version:           1.0.0
+ * Requires at least: 6.0
+ * Requires PHP:      7.4
+ * Author:            Your Name
+ * License:           GPL v2 or later
+ * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+ */
+
+// Prevent direct file access.
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+/**
+ * Register a custom log message on the 'init' action.
+ *
+ * 'init' fires after WordPress has loaded its core, plugins, and the active
+ * theme, but before any headers are sent — a safe point to register post types,
+ * taxonomies, and other runtime resources.
+ */
+add_action( 'init', function(): void {
+    // Register a simple custom post type.
+    register_post_type(
+        'book',
+        [
+            'label'  => __( 'Books', 'my-first-plugin' ),
+            'public' => true,
+            'supports' => [ 'title', 'editor', 'thumbnail' ],
+        ]
+    );
+} );
+
+/**
+ * Append a custom footer message using the 'wp_footer' action.
+ */
+add_action( 'wp_footer', function(): void {
+    echo '<p style="text-align:center;">Built with My First Plugin.</p>';
+} );
+```
+
+Now activate the plugin: go to **Plugins → Installed Plugins** in your WordPress dashboard, find "My First Plugin", and click **Activate**. A new "Books" menu item will appear in the admin sidebar, and your footer message will appear on the public-facing site.
+
+</Steps>
+
+## Next Steps
+
+With WordPress installed and a working plugin skeleton in place, you are ready to explore the full plugin development APIs:
+
+- Use `register_post_type()` and `register_taxonomy()` to model custom data structures.
+- Use `add_filter( 'the_content', ... )` to transform post content on output.
+- Use `WP_Query` to build custom database queries without writing raw SQL.
+- Use `wp_enqueue_scripts` and `wp_enqueue_style` to load assets correctly.
+
+For a complete reference of actions, filters, and WordPress APIs, see the [Plugin Development Overview](/plugins/overview).

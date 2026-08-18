@@ -1,0 +1,180 @@
+---
+title: "Building WordPress Plugins: Structure and Lifecycle"
+sidebarTitle: "Overview"
+description: "Learn how to create WordPress plugins, write the required plugin header comment, organize your files, and use activation and deactivation lifecycle hooks."
+---
+
+A WordPress plugin is a PHP package that extends or modifies the behavior of WordPress without touching core files. Plugins live in `wp-content/plugins/` and are loaded automatically when activated. Every plugin must have at least one PHP file containing a special header comment that WordPress reads to identify and display information about the plugin in the admin dashboard.
+
+## Plugin File Structure
+
+The recommended structure places your main PHP file inside its own subdirectory so that WordPress treats the plugin as a folder-based plugin, which is required for more than one file.
+
+```
+wp-content/plugins/
+└── my-plugin/
+    ├── my-plugin.php        ← Main plugin file (contains header)
+    ├── includes/
+    │   ├── class-my-feature.php
+    │   └── helpers.php
+    ├── admin/
+    │   └── settings-page.php
+    ├── assets/
+    │   ├── css/
+    │   └── js/
+    └── uninstall.php        ← Optional: run on plugin deletion
+```
+
+WordPress scans the first 8 KB of each `.php` file in `wp-content/plugins/` (and one level of subdirectories) looking for the plugin header comment. Keep the header at the very top of your main file.
+
+## The Plugin Header Comment
+
+The header is a PHP block comment with specific metadata fields. `Plugin Name` is the only required field; all others are optional but strongly recommended.
+
+```php
+<?php
+/**
+ * Plugin Name:       My Awesome Plugin
+ * Plugin URI:        https://example.com/my-awesome-plugin
+ * Description:       A brief description of what this plugin does. Keep it under 140 characters.
+ * Version:           1.0.0
+ * Author:            Jane Developer
+ * Author URI:        https://example.com
+ * License:           GPL-2.0-or-later
+ * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+ * Text Domain:       my-awesome-plugin
+ * Domain Path:       /languages
+ * Requires at least: 6.0
+ * Requires PHP:      8.0
+ */
+
+// Prevent direct file access.
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+```
+
+WordPress reads each header field via `get_plugin_data()` in `wp-admin/includes/plugin.php`. The function parses the following recognized headers:
+
+| Header | Key | Purpose |
+|---|---|---|
+| `Plugin Name` | `Name` | Display name in Plugins list |
+| `Plugin URI` | `PluginURI` | Homepage / repository URL |
+| `Description` | `Description` | Short summary shown in admin |
+| `Version` | `Version` | Semantic version string |
+| `Author` | `Author` | Author display name |
+| `Author URI` | `AuthorURI` | Author website URL |
+| `Text Domain` | `TextDomain` | i18n identifier |
+| `Requires at least` | `RequiresWP` | Minimum WordPress version |
+| `Requires PHP` | `RequiresPHP` | Minimum PHP version |
+
+## Activation, Deactivation, and Uninstall Hooks
+
+WordPress fires specific lifecycle hooks when a user activates, deactivates, or deletes a plugin. Use these to create database tables, set default options, or clean up after the plugin.
+
+### Activation Hook
+
+`register_activation_hook( $file, $callback )` hooks a callback to the `activate_{plugin-basename}` action. Always pass `__FILE__` as the first argument so WordPress can resolve the plugin's path correctly.
+
+```php
+<?php
+register_activation_hook( __FILE__, 'my_plugin_activate' );
+
+function my_plugin_activate() {
+    // Create a custom database table.
+    global $wpdb;
+    $table_name      = $wpdb->prefix . 'my_plugin_data';
+    $charset_collate = $wpdb->get_charset_collate();
+
+    $sql = "CREATE TABLE {$table_name} (
+        id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+        user_id BIGINT(20) UNSIGNED NOT NULL,
+        data_value TEXT NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id)
+    ) {$charset_collate};";
+
+    require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+    dbDelta( $sql );
+
+    // Store the plugin version for future upgrade checks.
+    add_option( 'my_plugin_version', '1.0.0' );
+}
+```
+
+### Deactivation Hook
+
+`register_deactivation_hook( $file, $callback )` fires when the plugin is deactivated. Use it to clear scheduled events or transients — but **do not** remove database tables or options here; those belong in the uninstall routine.
+
+```php
+<?php
+register_deactivation_hook( __FILE__, 'my_plugin_deactivate' );
+
+function my_plugin_deactivate() {
+    // Remove any scheduled cron events registered by this plugin.
+    $timestamp = wp_next_scheduled( 'my_plugin_daily_event' );
+    if ( $timestamp ) {
+        wp_unschedule_event( $timestamp, 'my_plugin_daily_event' );
+    }
+}
+```
+
+### Uninstall Hook
+
+`register_uninstall_hook( $file, $callback )` is called when a user clicks **Delete** on the Plugins screen. The callback **must** be a static method or a standalone function — instance methods are not allowed because the plugin may not be loaded when the hook fires.
+
+Alternatively, create an `uninstall.php` file in your plugin root. If WordPress finds this file it will use it instead of the hook, and it will always check for the `WP_UNINSTALL_PLUGIN` constant before executing.
+
+```php
+<?php
+// uninstall.php — WordPress includes this file on plugin deletion.
+if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
+    exit; // Security check: prevent direct access.
+}
+
+// Remove all plugin options.
+delete_option( 'my_plugin_version' );
+delete_option( 'my_plugin_settings' );
+
+// Drop the custom table.
+global $wpdb;
+$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}my_plugin_data" );
+```
+
+<Note>
+  The `register_uninstall_hook()` callback must be a static class method or a plain function. Passing an object instance (e.g., `array( $this, 'method' )`) will trigger a `_doing_it_wrong()` warning. Prefer the `uninstall.php` file pattern for clarity.
+</Note>
+
+## Naming Conventions and Best Practices
+
+Follow these conventions to avoid conflicts with other plugins and WordPress core:
+
+- **Prefix everything.** Prefix all function names, class names, constants, and option keys with a unique slug derived from your plugin name: `myplugin_`, `MyPlugin_`, `MYPLUGIN_`.
+- **Use a class or namespace.** Wrapping plugin code in a class or PHP namespace prevents global function collisions.
+- **Check before defining constants.** Use `defined()` guards: `if ( ! defined( 'MY_PLUGIN_VERSION' ) ) define( 'MY_PLUGIN_VERSION', '1.0.0' );`
+- **Define helpful constants early.** Constants for paths and URLs prevent repeated calls to `plugin_dir_path()` and `plugin_dir_url()`.
+
+```php
+<?php
+// Define path and URL constants for use throughout the plugin.
+define( 'MY_PLUGIN_PATH', plugin_dir_path( __FILE__ ) );
+define( 'MY_PLUGIN_URL',  plugin_dir_url( __FILE__ ) );
+define( 'MY_PLUGIN_VERSION', '1.0.0' );
+```
+
+## Explore More
+
+<CardGroup cols={2}>
+  <Card title="Actions & Filters" icon="arrows-split-up-and-left" href="/plugins/hooks-actions-filters">
+    Learn how to use `add_action()` and `add_filter()` to hook into the WordPress execution lifecycle.
+  </Card>
+  <Card title="Shortcodes" icon="code" href="/plugins/shortcodes">
+    Register embeddable content tags that users can insert into posts and pages.
+  </Card>
+  <Card title="Settings API" icon="sliders" href="/plugins/settings-api">
+    Add secure options pages to the WordPress admin using the built-in Settings API.
+  </Card>
+  <Card title="WP_Query" icon="database" href="/plugins/wp-query">
+    Query posts, pages, and custom post types programmatically with `WP_Query`.
+  </Card>
+</CardGroup>

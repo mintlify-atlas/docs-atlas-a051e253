@@ -1,0 +1,175 @@
+---
+title: "WordPress Developer Constants for Debugging and Performance"
+sidebarTitle: "Constants"
+description: "Reference for WP_DEBUG, WP_DEBUG_LOG, SCRIPT_DEBUG, SAVEQUERIES, WP_MEMORY_LIMIT, and other wp-config.php constants every WordPress developer should know."
+---
+
+WordPress exposes a rich set of constants that you define in `wp-config.php` to control debugging output, script loading, memory limits, caching, and security posture. Most of these constants are checked at bootstrap time in `wp-includes/default-constants.php` — if they are not already defined when WordPress initialises, sensible production-safe defaults are applied. The sections below document each constant, its type, its default value, and when you should use it.
+
+## Debugging Constants
+
+These constants control whether PHP errors, notices, and database queries are surfaced to developers.
+
+<ParamField body="WP_DEBUG" type="bool" default="false">
+  Master switch for WordPress debug mode. When `true`, PHP errors, warnings, and notices are enabled (`E_ALL`). WordPress also automatically sets `WP_DEBUG` to `true` when `WP_DEVELOPMENT_MODE` is non-empty or when `wp_get_environment_type()` returns `'development'`.
+
+  ```php
+  define( 'WP_DEBUG', true );
+  ```
+</ParamField>
+
+<ParamField body="WP_DEBUG_LOG" type="bool|string" default="false">
+  When `true`, PHP errors captured during the request are appended to `wp-content/debug.log`. Pass a string instead of `true` to write to a custom absolute path — useful for keeping logs outside the web root.
+
+  ```php
+  // Log to the default wp-content/debug.log
+  define( 'WP_DEBUG_LOG', true );
+
+  // Log to a custom path outside the web root
+  define( 'WP_DEBUG_LOG', '/var/log/wordpress/debug.log' );
+  ```
+</ParamField>
+
+<ParamField body="WP_DEBUG_DISPLAY" type="bool|null" default="true">
+  Controls whether debug messages are printed to the browser. Defaults to `true` when `WP_DEBUG` is enabled. Set to `false` to keep errors out of the page output while still capturing them to the log file. Pass `null` to inherit the server's `display_errors` php.ini setting without WordPress overriding it.
+
+  ```php
+  define( 'WP_DEBUG_DISPLAY', false );
+  ```
+</ParamField>
+
+<ParamField body="SCRIPT_DEBUG" type="bool" default="false">
+  When `true`, WordPress loads non-minified, non-concatenated versions of its bundled JavaScript and CSS files (e.g. `jquery.js` instead of `jquery.min.js`). Automatically set to `true` when the WordPress version string contains `-src`, indicating a source build.
+
+  ```php
+  define( 'SCRIPT_DEBUG', true );
+  ```
+</ParamField>
+
+<ParamField body="SAVEQUERIES" type="bool" default="false">
+  When `true`, every database query executed during the request is saved to `$wpdb->queries` as an array of `[ sql, elapsed_time, calling_function ]`. Inspect it at the end of a request to profile slow queries. Always disable in production — the overhead is non-trivial on query-heavy pages.
+
+  ```php
+  define( 'SAVEQUERIES', true );
+  ```
+
+  Inspect saved queries in a template or plugin:
+
+  ```php
+  if ( defined( 'SAVEQUERIES' ) && SAVEQUERIES ) {
+      global $wpdb;
+      print_r( $wpdb->queries );
+  }
+  ```
+</ParamField>
+
+## Performance Constants
+
+<ParamField body="WP_CACHE" type="bool" default="false">
+  Enables the persistent object cache drop-in. When `true`, WordPress loads `wp-content/advanced-cache.php` early in the bootstrap — before `wp-settings.php` finishes — allowing a caching plugin (e.g. Memcached Object Cache, Redis Object Cache) to intercept all object cache calls. Set this constant only after installing a compatible drop-in.
+
+  ```php
+  define( 'WP_CACHE', true );
+  ```
+</ParamField>
+
+<ParamField body="WP_MEMORY_LIMIT" type="string" default='"40M" (single-site) / "64M" (multisite)'>
+  The PHP memory limit WordPress will attempt to raise for front-end requests by calling `ini_set( 'memory_limit', WP_MEMORY_LIMIT )`. If the server's `memory_limit` directive is locked (non-changeable), WordPress leaves it untouched and defines this constant to match the current limit.
+
+  ```php
+  define( 'WP_MEMORY_LIMIT', '256M' );
+  ```
+</ParamField>
+
+<ParamField body="WP_MAX_MEMORY_LIMIT" type="string" default='"256M"'>
+  The elevated memory limit applied for admin-area requests, WP-Cron jobs, and other backend operations that require more memory than standard front-end requests. Defaults to `'256M'` unless the server's existing limit is already higher, in which case the existing limit is used.
+
+  ```php
+  define( 'WP_MAX_MEMORY_LIMIT', '512M' );
+  ```
+</ParamField>
+
+## Security Constants
+
+<ParamField body="DISALLOW_FILE_EDIT" type="bool" default="false">
+  When `true`, removes the **Appearance → Theme File Editor** and **Plugins → Plugin File Editor** menus from the WordPress admin. This prevents administrators (and any attacker who gains admin access) from modifying theme and plugin code directly in the browser.
+
+  ```php
+  define( 'DISALLOW_FILE_EDIT', true );
+  ```
+</ParamField>
+
+## Environment Constants
+
+<ParamField body="WP_ENVIRONMENT_TYPE" type="string" default='"production"'>
+  Declares the current environment. WordPress recognises four values: `'local'`, `'development'`, `'staging'`, and `'production'`. Plugins and themes can read this value with `wp_get_environment_type()` to change their behaviour per environment. WordPress core itself enables `WP_DEBUG` automatically when this is set to `'development'`.
+
+  ```php
+  define( 'WP_ENVIRONMENT_TYPE', 'development' );
+  ```
+</ParamField>
+
+## Typical Developer Configuration
+
+The following block shows a complete debug configuration suitable for a local development environment. Place it in `wp-config.php` between the table prefix line and the "stop editing" comment.
+
+```php wp-config.php (development section)
+/**
+ * Developer debug configuration.
+ * Do NOT use these settings in production.
+ */
+
+// Declare the environment so core and plugins know we are in development.
+define( 'WP_ENVIRONMENT_TYPE', 'development' );
+
+// Enable all PHP error reporting.
+define( 'WP_DEBUG', true );
+
+// Write errors to wp-content/debug.log instead of the browser.
+define( 'WP_DEBUG_LOG', true );
+
+// Hide errors from page output (log only).
+define( 'WP_DEBUG_DISPLAY', false );
+@ini_set( 'display_errors', '0' );
+
+// Load unminified JS and CSS for easier browser debugging.
+define( 'SCRIPT_DEBUG', true );
+
+// Save all DB queries for profiling.
+define( 'SAVEQUERIES', true );
+
+// Raise the memory ceiling for memory-hungry themes and plugins.
+define( 'WP_MEMORY_LIMIT', '256M' );
+```
+
+<Tip>
+  Use `WP_ENVIRONMENT_TYPE` as the single source of truth to toggle debug settings conditionally. Instead of maintaining separate `wp-config.php` files per environment, you can do:
+
+  ```php
+  define( 'WP_ENVIRONMENT_TYPE', getenv( 'WP_ENV' ) ?: 'production' );
+
+  if ( in_array( wp_get_environment_type(), [ 'local', 'development' ], true ) ) {
+      define( 'WP_DEBUG', true );
+      define( 'WP_DEBUG_LOG', true );
+      define( 'WP_DEBUG_DISPLAY', false );
+      define( 'SCRIPT_DEBUG', true );
+  }
+  ```
+
+  Set the `WP_ENV` shell/container environment variable to `development` on local machines and leave it unset (defaulting to `production`) everywhere else.
+</Tip>
+
+## Quick Reference
+
+| Constant | Type | Default | Purpose |
+|---|---|---|---|
+| `WP_DEBUG` | `bool` | `false` | Enable PHP error reporting |
+| `WP_DEBUG_LOG` | `bool\|string` | `false` | Write errors to `debug.log` |
+| `WP_DEBUG_DISPLAY` | `bool\|null` | `true` | Show errors in browser |
+| `SCRIPT_DEBUG` | `bool` | `false` | Load unminified assets |
+| `SAVEQUERIES` | `bool` | `false` | Collect DB queries in `$wpdb->queries` |
+| `WP_CACHE` | `bool` | `false` | Enable object cache drop-in |
+| `WP_MEMORY_LIMIT` | `string` | `'40M'` | Front-end PHP memory limit |
+| `WP_MAX_MEMORY_LIMIT` | `string` | `'256M'` | Admin PHP memory limit |
+| `DISALLOW_FILE_EDIT` | `bool` | `false` | Disable in-admin file editors |
+| `WP_ENVIRONMENT_TYPE` | `string` | `'production'` | Current environment name |

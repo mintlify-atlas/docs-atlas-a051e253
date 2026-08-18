@@ -1,0 +1,185 @@
+---
+title: "WordPress Theme Development: Classic and Block Themes"
+sidebarTitle: "Overview"
+description: "Learn to build WordPress themes from the required files and style.css header to functions.php setup, theme supports, and enqueueing assets for both classic and block themes."
+---
+
+WordPress themes control the visual presentation and front-end structure of a site. Every theme lives in its own subdirectory inside `wp-content/themes/` and must provide at minimum a `style.css` file with a valid theme header comment and either an `index.php` (classic themes) or `templates/index.html` (block themes). Beyond that mandatory baseline, you can layer in template files, a `functions.php` for PHP logic, asset enqueueing, navigation menus, and — for block themes — a `theme.json` that replaces much of the CSS and PHP configuration with a declarative JSON schema.
+
+## Two Theme Types
+
+WordPress supports two distinct theme architectures that coexist in the same ecosystem:
+
+<CardGroup cols={2}>
+  <Card title="Classic Themes" icon="php">
+    Use PHP template files (`.php`). Logic and markup are mixed directly in templates. Configuration happens in `functions.php` via hooks and `add_theme_support()` calls.
+  </Card>
+  <Card title="Block Themes" icon="cube">
+    Use HTML template files (`.html`) containing block markup. Visual editing is handled entirely in the Site Editor. Most configuration moves to `theme.json`.
+  </Card>
+</CardGroup>
+
+## Required Files
+
+Every theme — classic or block — needs two things:
+
+| File | Purpose |
+|---|---|
+| `style.css` | Provides the theme header comment that registers the theme with WordPress |
+| `index.php` or `templates/index.html` | The ultimate fallback template for all requests |
+
+### The style.css Theme Header
+
+WordPress reads a specially formatted comment block at the top of `style.css` to identify and register the theme. The `Theme Name` field is the only strictly required item, but including the full set of fields is strongly recommended for themes intended for distribution.
+
+```css
+/*
+ * Theme Name:  My Awesome Theme
+ * Theme URI:   https://example.com/my-awesome-theme
+ * Author:      Your Name
+ * Author URI:  https://example.com
+ * Description: A clean, flexible WordPress theme for blogs and portfolios.
+ * Version:     1.0.0
+ * Requires at least: 6.4
+ * Requires PHP: 8.0
+ * License:     GNU General Public License v2 or later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
+ * Text Domain: my-awesome-theme
+ * Tags:        blog, portfolio, two-columns
+ */
+```
+
+For **child themes**, the `Template` field must be set to the directory name of the parent theme:
+
+```css
+/*
+ * Theme Name:  My Child Theme
+ * Template:    twentytwentyfour
+ * Version:     1.0.0
+ * Text Domain: my-child-theme
+ */
+```
+
+## functions.php
+
+`functions.php` is a theme-specific plugin file that WordPress automatically loads when your theme is active. It runs on every request (front-end and admin) and is the right place to declare theme features, register navigation menus, enqueue assets, and add custom logic.
+
+### Declaring Theme Support with after_setup_theme
+
+Use the `after_setup_theme` action hook — not the top level of `functions.php` — to call `add_theme_support()`. This hook fires after WordPress has finished loading the theme, ensuring feature flags are registered at the correct time.
+
+```php
+<?php
+/**
+ * Theme setup.
+ */
+function mytheme_setup() {
+    // Let WordPress manage the document title tag.
+    add_theme_support( 'title-tag' );
+
+    // Enable post thumbnail (featured image) support.
+    add_theme_support( 'post-thumbnails' );
+
+    // Switch default core markup to output valid HTML5.
+    add_theme_support( 'html5', array(
+        'search-form',
+        'comment-form',
+        'comment-list',
+        'gallery',
+        'caption',
+        'style',
+        'script',
+    ) );
+
+    // Automatically add feed links to <head>.
+    add_theme_support( 'automatic-feed-links' );
+
+    // Add support for a custom logo in the Customizer.
+    add_theme_support( 'custom-logo', array(
+        'height'      => 100,
+        'width'       => 400,
+        'flex-height' => true,
+        'flex-width'  => true,
+    ) );
+
+    // Register navigation menu locations.
+    register_nav_menus( array(
+        'primary' => __( 'Primary Navigation', 'my-awesome-theme' ),
+        'footer'  => __( 'Footer Navigation', 'my-awesome-theme' ),
+    ) );
+}
+add_action( 'after_setup_theme', 'mytheme_setup' );
+```
+
+### Common Theme Supports
+
+| Feature | `add_theme_support()` call |
+|---|---|
+| Featured images | `add_theme_support( 'post-thumbnails' )` |
+| HTML5 markup | `add_theme_support( 'html5', $types )` |
+| Feed links | `add_theme_support( 'automatic-feed-links' )` |
+| `<title>` tag | `add_theme_support( 'title-tag' )` |
+| Custom logo | `add_theme_support( 'custom-logo', $args )` |
+| Custom header | `add_theme_support( 'custom-header', $args )` |
+| Custom background | `add_theme_support( 'custom-background', $args )` |
+| Editor styles | `add_editor_style( 'editor-style.css' )` |
+| Wide/full alignment | `add_theme_support( 'align-wide' )` |
+
+## Enqueueing Styles and Scripts
+
+Never use `<link>` or `<script>` tags directly in templates. Instead, hook into `wp_enqueue_scripts` and use the enqueueing API so that WordPress can manage dependencies, versioning, and deduplication:
+
+```php
+<?php
+/**
+ * Enqueue theme stylesheets and scripts.
+ */
+function mytheme_enqueue_assets() {
+    // Main stylesheet — use filemtime() for automatic cache-busting during development.
+    wp_enqueue_style(
+        'mytheme-style',
+        get_stylesheet_directory_uri() . '/style.css',
+        array(),
+        wp_get_theme()->get( 'Version' )
+    );
+
+    // Optional: a separate compiled CSS file.
+    wp_enqueue_style(
+        'mytheme-main',
+        get_stylesheet_directory_uri() . '/assets/css/main.css',
+        array( 'mytheme-style' ),
+        wp_get_theme()->get( 'Version' )
+    );
+
+    // Theme JavaScript — defer loading by marking it as a footer script.
+    wp_enqueue_script(
+        'mytheme-scripts',
+        get_stylesheet_directory_uri() . '/assets/js/theme.js',
+        array( 'jquery' ),
+        wp_get_theme()->get( 'Version' ),
+        true // Load in footer.
+    );
+}
+add_action( 'wp_enqueue_scripts', 'mytheme_enqueue_assets' );
+```
+
+<Note>
+  Use `get_stylesheet_directory_uri()` for the **active** theme's URL (works for child themes). Use `get_template_directory_uri()` when you specifically need the parent theme's URL.
+</Note>
+
+## What to Read Next
+
+<CardGroup cols={2}>
+  <Card title="Template Hierarchy" href="/themes/template-hierarchy" icon="sitemap">
+    Understand the decision tree WordPress uses to select a template file for every URL.
+  </Card>
+  <Card title="Template Tags" href="/themes/template-tags" icon="code">
+    Reference for all core template tags used to output post data inside template files.
+  </Card>
+  <Card title="Block Themes" href="/themes/block-themes" icon="cube">
+    Build modern themes with HTML templates and Site Editor support.
+  </Card>
+  <Card title="theme.json" href="/themes/theme-json" icon="file-code">
+    Declarative configuration for colors, typography, spacing, and block defaults.
+  </Card>
+</CardGroup>

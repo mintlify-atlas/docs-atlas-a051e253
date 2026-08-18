@@ -1,0 +1,134 @@
+---
+title: "Configure WordPress with wp-config.php"
+sidebarTitle: "wp-config.php"
+description: "Learn how to configure WordPress via wp-config.php — covering database credentials, secret keys, the table prefix, and security best practices."
+---
+
+The `wp-config.php` file is the heart of every WordPress installation. It lives in the WordPress root directory (or one level above it) and is loaded on every request before anything else. It defines database credentials, authentication keys and salts, the table prefix, and a growing set of developer constants. WordPress ships with a `wp-config-sample.php` that you copy and fill in; that sample is the canonical source for every setting shown on this page.
+
+<Warning>
+  Never commit `wp-config.php` to version control. It contains plaintext database credentials and secret keys. Add it to your `.gitignore` immediately. Use environment variables or a secrets manager in CI/CD pipelines.
+</Warning>
+
+## Database Settings
+
+WordPress needs five values to connect to your MySQL/MariaDB database. Set them as `define()` calls near the top of `wp-config.php`, before the secret-key block.
+
+```php wp-config.php
+// ** Database settings - You can get this info from your web host ** //
+
+/** The name of the database for WordPress */
+define( 'DB_NAME', 'my_wordpress_db' );
+
+/** Database username */
+define( 'DB_USER', 'db_user' );
+
+/** Database password */
+define( 'DB_PASSWORD', 'strong_password_here' );
+
+/**
+ * Database hostname. Common alternatives:
+ *   - 'localhost:/tmp/mysql.sock'  (Unix socket path)
+ *   - '127.0.0.1:3306'            (explicit TCP port)
+ *   - 'db.example.com'            (remote host)
+ */
+define( 'DB_HOST', 'localhost' );
+
+/** Database character set. utf8mb4 supports the full Unicode range, including emoji. */
+define( 'DB_CHARSET', 'utf8mb4' );
+
+/**
+ * Database collation type. Leave empty to let MySQL choose the default
+ * collation for the character set. Only change this if you know what you
+ * are doing; an incorrect value breaks table creation.
+ */
+define( 'DB_COLLATE', '' );
+```
+
+<Note>
+  `utf8mb4` is the recommended charset for all new installations. It stores the same data as `utf8` but also supports 4-byte Unicode characters (emoji, rare CJK glyphs, etc.). If you are migrating an older database using `utf8`, convert your tables with `ALTER TABLE … CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`.
+</Note>
+
+## Authentication Keys and Salts
+
+WordPress uses eight independent cryptographic secrets to sign and verify authentication cookies. Each secret must be a long, unique, random string. If you ever need to invalidate all existing login sessions — for example after a suspected compromise — replace these values and all cookies will immediately become invalid, forcing every user to log in again.
+
+```php wp-config.php
+/**
+ * Authentication unique keys and salts.
+ *
+ * Generate a fresh set at: https://api.wordpress.org/secret-key/1.1/salt/
+ * Replace the placeholder values below with the output from that URL.
+ *
+ * @since 2.6.0
+ */
+define( 'AUTH_KEY',         'put your unique phrase here' );
+define( 'SECURE_AUTH_KEY',  'put your unique phrase here' );
+define( 'LOGGED_IN_KEY',    'put your unique phrase here' );
+define( 'NONCE_KEY',        'put your unique phrase here' );
+define( 'AUTH_SALT',        'put your unique phrase here' );
+define( 'SECURE_AUTH_SALT', 'put your unique phrase here' );
+define( 'LOGGED_IN_SALT',   'put your unique phrase here' );
+define( 'NONCE_SALT',       'put your unique phrase here' );
+```
+
+<Tip>
+  Visit **[https://api.wordpress.org/secret-key/1.1/salt/](https://api.wordpress.org/secret-key/1.1/salt/)** to generate a fresh, cryptographically random set of keys and salts. The service returns eight `define()` statements ready to paste directly into `wp-config.php`.
+</Tip>
+
+The constants pair as follows:
+
+| Constant | Role |
+|---|---|
+| `AUTH_KEY` / `AUTH_SALT` | Signs non-SSL login cookies |
+| `SECURE_AUTH_KEY` / `SECURE_AUTH_SALT` | Signs SSL login cookies |
+| `LOGGED_IN_KEY` / `LOGGED_IN_SALT` | Signs "logged-in" cookies |
+| `NONCE_KEY` / `NONCE_SALT` | Signs nonces for form verification |
+
+## Table Prefix
+
+The `$table_prefix` variable controls the prefix prepended to every WordPress database table name (e.g. `wp_posts`, `wp_options`). It must contain only letters, numbers, and underscores.
+
+```php wp-config.php
+/**
+ * WordPress database table prefix.
+ *
+ * You can run multiple WordPress installations in one database by giving
+ * each a unique prefix. Only numbers, letters, and underscores please!
+ *
+ * Changing this value after installation will cause WordPress to behave
+ * as if it has never been installed — all existing data becomes unreachable.
+ *
+ * @link https://developer.wordpress.org/advanced-administration/wordpress/wp-config/#table-prefix
+ */
+$table_prefix = 'wp_';
+```
+
+<Info>
+  When running multiple WordPress installs on the same database — for example, a staging and production environment sharing one MySQL instance — give each install a unique prefix such as `prod_` and `stage_`. WordPress uses the prefix at runtime to build every query; the value is never cached, so changing it in `wp-config.php` immediately redirects all queries to the new table names.
+</Info>
+
+## File Location
+
+WordPress looks for `wp-config.php` in two places, in order:
+
+1. **The WordPress root directory** — the folder that contains `wp-load.php`, `wp-settings.php`, and the `wp-includes/` and `wp-admin/` subdirectories.
+2. **One directory above the WordPress root** — useful when WordPress is installed in a subdirectory (e.g. `/var/www/html/wordpress/`) but you want the config file in the web root (`/var/www/html/`).
+
+If neither location contains `wp-config.php`, WordPress redirects to the installation wizard.
+
+## Absolute Path Constant
+
+The final lines of `wp-config.php` define `ABSPATH` and load `wp-settings.php`. Never move or modify these lines:
+
+```php wp-config.php
+/** Absolute path to the WordPress directory. */
+if ( ! defined( 'ABSPATH' ) ) {
+    define( 'ABSPATH', __DIR__ . '/' );
+}
+
+/** Sets up WordPress vars and included files. */
+require_once ABSPATH . 'wp-settings.php';
+```
+
+`ABSPATH` is the foundation constant used throughout WordPress core, themes, and plugins to build filesystem paths. It always has a trailing slash.

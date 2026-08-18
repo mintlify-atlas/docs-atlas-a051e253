@@ -1,0 +1,147 @@
+---
+title: "WordPress Hooks: Actions and Filters Explained"
+sidebarTitle: "Hooks"
+description: "Learn how WordPress actions and filters let plugins and themes extend core behavior without modifying source files, using add_action, add_filter, and callbacks."
+---
+
+Hooks are the backbone of every WordPress plugin and theme. Instead of editing core files, you register PHP callbacks against named hook points that WordPress fires at precise moments during the page lifecycle — keeping your customizations upgrade-safe and fully composable with other plugins.
+
+## Actions
+
+An **action** is a hook that fires at a specific moment so you can *execute* code. You register a callback with `add_action()`, and WordPress calls it when `do_action()` fires that hook.
+
+```php
+// Signature from wp-includes/plugin.php
+add_action( $hook_name, $callback, $priority = 10, $accepted_args = 1 )
+do_action( $hook_name, ...$arg )
+```
+
+### Example: Running code on `init`
+
+The `init` hook fires after WordPress has finished loading but before headers are sent — ideal for registering post types, taxonomies, and custom functionality.
+
+```php
+<?php
+function my_plugin_init() {
+    // Register anything that needs to exist before the request is handled.
+    load_plugin_textdomain( 'my-plugin', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' );
+}
+add_action( 'init', 'my_plugin_init' );
+```
+
+You can also pass an anonymous function or a method reference:
+
+```php
+<?php
+add_action( 'init', function () {
+    register_post_type( 'product', [
+        'public' => true,
+        'label'  => 'Products',
+    ] );
+} );
+```
+
+---
+
+## Filters
+
+A **filter** is a hook that passes a value through a chain of callbacks so you can *modify and return* it. You register a callback with `add_filter()`, and WordPress applies each registered callback in priority order via `apply_filters()`.
+
+```php
+// Signature from wp-includes/plugin.php
+add_filter( $hook_name, $callback, $priority = 10, $accepted_args = 1 )
+apply_filters( $hook_name, $value, ...$args )
+```
+
+### Example: Modifying `the_content`
+
+The `the_content` filter wraps the post content before it is output, making it the right place to append or prepend markup.
+
+```php
+<?php
+function my_plugin_append_disclaimer( string $content ): string {
+    if ( is_single() ) {
+        $content .= '<p class="disclaimer">Views expressed are those of the author.</p>';
+    }
+    return $content;
+}
+add_filter( 'the_content', 'my_plugin_append_disclaimer' );
+```
+
+<Warning>
+  Always return the filtered value from a filter callback. Forgetting to return
+  `$content` (or whatever variable was passed) will silently blank that output.
+</Warning>
+
+---
+
+## Removing Hooks
+
+Both actions and filters can be removed after they have been registered. You must supply the exact same `$priority` that was used when the hook was added.
+
+```php
+// Signatures from wp-includes/plugin.php
+remove_action( $hook_name, $callback, $priority = 10 )
+remove_filter( $hook_name, $callback, $priority = 10 )
+```
+
+```php
+<?php
+// Remove a default WordPress callback added in default-filters.php
+remove_filter( 'the_content', 'wpautop' );
+
+// Remove a callback you registered earlier
+remove_action( 'init', 'my_plugin_init' );
+```
+
+To remove all callbacks on a hook at a given priority, use `remove_all_actions()` or `remove_all_filters()`.
+
+---
+
+## Priority and Accepted Args
+
+<Note>
+  WordPress fires callbacks on the same hook in ascending priority order.
+  Lower numbers run first; the default is **10**. When two callbacks share the
+  same priority, they run in the order they were registered. Use priorities
+  deliberately — for example, `add_action( 'init', $cb, 5 )` runs before the
+  default priority 10 callbacks, while `add_action( 'init', $cb, 20 )` runs after.
+</Note>
+
+| Parameter | Default | Description |
+|---|---|---|
+| `$priority` | `10` | Execution order. Lower runs first. |
+| `$accepted_args` | `1` | How many arguments the callback accepts from the hook. |
+
+When a hook passes multiple arguments (e.g. `do_action( 'save_post', $post_id, $post, $update )`), set `$accepted_args` to receive them:
+
+```php
+<?php
+function my_save_post_handler( int $post_id, WP_Post $post, bool $update ): void {
+    if ( $update ) {
+        // Handle update.
+    }
+}
+add_action( 'save_post', 'my_save_post_handler', 10, 3 );
+```
+
+---
+
+## Common Action Hooks
+
+| Hook | Fires When |
+|---|---|
+| `init` | After WordPress loads, before headers are sent |
+| `wp_head` | Inside `<head>` in front-end templates |
+| `wp_footer` | Before `</body>` in front-end templates |
+| `save_post` | After a post is inserted or updated in the database |
+| `admin_init` | At the start of every admin request |
+
+## Common Filter Hooks
+
+| Hook | Filters |
+|---|---|
+| `the_content` | The post body HTML before display |
+| `the_title` | The post title before display |
+| `wp_title` | The `<title>` tag content (classic themes) |
+| `body_class` | The array of CSS classes on `<body>` |

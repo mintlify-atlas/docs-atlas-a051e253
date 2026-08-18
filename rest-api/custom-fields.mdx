@@ -1,0 +1,321 @@
+---
+title: "Expose Custom Fields and Meta in the WordPress REST API"
+sidebarTitle: "Custom Fields"
+description: "Expose meta fields in REST API responses using register_post_meta() with show_in_rest, register_meta() for terms and users, and register_rest_field()."
+---
+
+By default, custom meta keys are not included in REST API responses. WordPress requires you to explicitly opt in by registering meta with `show_in_rest => true`, or by adding computed fields with `register_rest_field()`. This explicit approach lets you control exactly what data is exposed, how it is validated and sanitized, and who can read or write it — preventing accidental exposure of sensitive internal metadata.
+
+## Registering Post Meta with `register_post_meta()`
+
+`register_post_meta()` is the preferred way to register meta for a specific post type. It wraps `register_meta()` and automatically sets `object_subtype` to the post type you specify:
+
+```php
+/**
+ * Registers a meta key for posts.
+ *
+ * @param string $post_type Post type to register meta for.
+ *                          Pass an empty string to register for all post types.
+ * @param string $meta_key  The meta key to register.
+ * @param array  $args      Registration arguments.
+ * @return bool True if the meta key was successfully registered, false otherwise.
+ */
+function register_post_meta( $post_type, $meta_key, array $args ) {
+    $args['object_subtype'] = $post_type;
+    return register_meta( 'post', $meta_key, $args );
+}
+```
+
+### Example: Exposing a Simple String Meta Field
+
+```php
+add_action( 'init', 'myplugin_register_post_meta' );
+
+function myplugin_register_post_meta() {
+    register_post_meta(
+        'post',            // Post type. Use '' for all post types.
+        '_reading_time',   // Meta key.
+        array(
+            'type'              => 'string',
+            'description'       => 'Estimated reading time for the post.',
+            'single'            => true,
+            'default'           => '',
+            'show_in_rest'      => true,
+            'sanitize_callback' => 'sanitize_text_field',
+            'auth_callback'     => function () {
+                return current_user_can( 'edit_posts' );
+            },
+        )
+    );
+}
+```
+
+After registration, the field appears in the `meta` object of any `wp/v2/posts` response:
+
+```json
+{
+  "id": 42,
+  "title": { "rendered": "Hello World" },
+  "meta": {
+    "_reading_time": "5 minutes"
+  }
+}
+```
+
+You can write the value with a PATCH request:
+
+```bash
+curl -X PATCH https://example.com/wp-json/wp/v2/posts/42 \
+     -u "admin:AppPasswordHere" \
+     -H "Content-Type: application/json" \
+     -d '{"meta": {"_reading_time": "7 minutes"}}'
+```
+
+### Key Registration Arguments
+
+<ParamField path="type" type="string" required>
+  The data type of the meta value. Accepts `'string'`, `'boolean'`, `'integer'`, `'number'`, `'array'`, or `'object'`.
+</ParamField>
+
+<ParamField path="description" type="string">
+  A human-readable description of the meta key, included in the JSON Schema for the endpoint.
+</ParamField>
+
+<ParamField path="single" type="boolean">
+  Whether the meta key stores a single value (`true`) or multiple values per post (`false`). Defaults to `false`.
+</ParamField>
+
+<ParamField path="default" type="mixed">
+  The default value returned by `get_metadata()` when no value has been set. Must match the registered `type`.
+</ParamField>
+
+<ParamField path="show_in_rest" type="boolean|array">
+  Set to `true` to expose the field in REST API responses. Pass an array with a `schema` key to provide a full JSON Schema definition, or a `prepare_callback` key to transform the stored value before it is returned.
+</ParamField>
+
+<ParamField path="sanitize_callback" type="callable">
+  A function called when the meta value is saved. Use this to ensure stored values meet your expectations (e.g., `absint`, `sanitize_text_field`, `wp_kses_post`).
+</ParamField>
+
+<ParamField path="auth_callback" type="callable">
+  Controls whether the current user can add, update, or delete this meta key. Receives the user capability, meta key, object ID, user ID, capability, and object type. Return `true` to allow, `false` to deny.
+</ParamField>
+
+<Note>
+Meta keys that begin with an underscore (e.g., `_reading_time`, `_my_private_key`) are treated as **protected meta** in WordPress. They are hidden from the custom fields UI in the editor by default. They are also not exposed via the REST API unless you explicitly register them with `show_in_rest => true` and provide an `auth_callback` that controls write access.
+</Note>
+
+### Registering an Array or Object Meta Field
+
+When the meta type is `'array'` or `'object'`, you must provide the schema for items in `show_in_rest`:
+
+```php
+add_action( 'init', 'myplugin_register_array_meta' );
+
+function myplugin_register_array_meta() {
+    register_post_meta(
+        'post',
+        'related_post_ids',
+        array(
+            'type'         => 'array',
+            'description'  => 'IDs of related posts.',
+            'single'       => true,
+            'default'      => array(),
+            'show_in_rest' => array(
+                'schema' => array(
+                    'type'  => 'array',
+                    'items' => array(
+                        'type' => 'integer',
+                    ),
+                ),
+            ),
+        )
+    );
+}
+```
+
+## Registering Meta for Other Object Types with `register_meta()`
+
+`register_meta()` is the general-purpose function for registering meta on any object type: `'post'`, `'term'`, `'comment'`, `'user'`, or a custom type with an associated meta table.
+
+```php
+add_action( 'init', 'myplugin_register_term_meta' );
+
+function myplugin_register_term_meta() {
+    // Register meta on the 'category' taxonomy terms
+    register_meta(
+        'term',
+        'category_color',
+        array(
+            'object_subtype'    => 'category',
+            'type'              => 'string',
+            'description'       => 'Hex color code for the category.',
+            'single'            => true,
+            'default'           => '#000000',
+            'show_in_rest'      => true,
+            'sanitize_callback' => 'sanitize_hex_color',
+            'auth_callback'     => function () {
+                return current_user_can( 'manage_categories' );
+            },
+        )
+    );
+}
+```
+
+After registration, `category_color` appears in the `meta` object on `wp/v2/categories` responses.
+
+## Reading and Writing Meta via the REST API
+
+Registered meta fields appear inside the `meta` key of the parent resource:
+
+```bash
+# Read post meta
+curl https://example.com/wp-json/wp/v2/posts/42
+
+# Response includes:
+# "meta": { "_reading_time": "5 minutes", "related_post_ids": [10, 23] }
+
+# Write post meta (requires authentication and auth_callback passing)
+curl -X PATCH https://example.com/wp-json/wp/v2/posts/42 \
+     -u "admin:AppPasswordHere" \
+     -H "Content-Type: application/json" \
+     -d '{"meta": {"_reading_time": "3 minutes", "related_post_ids": [10, 23, 45]}}'
+```
+
+In PHP, you can read the meta value the usual way — `get_post_meta()` — or via a REST API internal request:
+
+```php
+// Standard PHP read — meta is stored and retrieved normally
+$reading_time = get_post_meta( 42, '_reading_time', true );
+
+// Update meta programmatically (the REST API writes through to update_post_meta)
+update_post_meta( 42, '_reading_time', '4 minutes' );
+```
+
+## Adding Computed Fields with `register_rest_field()`
+
+`register_rest_field()` lets you add arbitrary read/write fields to any REST API resource. Unlike `register_post_meta()`, it is not limited to database meta — you can return any computed value, aggregate data, or data from a custom table.
+
+```php
+/**
+ * Registers a new field on an existing WordPress object type.
+ *
+ * @param string|array $object_type Object type(s): 'post', 'term', 'comment', 'user', or a post type name.
+ * @param string       $attribute   The field name as it appears in the REST response.
+ * @param array        $args {
+ *     @type callable|null $get_callback    Returns the field value. Receives the prepared object data array.
+ *     @type callable|null $update_callback Saves the field value. Receives the new value and the model object.
+ *     @type array|null    $schema          JSON Schema definition for the field.
+ * }
+ */
+function register_rest_field( $object_type, $attribute, $args = array() ) {}
+```
+
+### Example: Computed "Reading Time" Field on Posts
+
+```php
+add_action( 'rest_api_init', 'myplugin_register_rest_fields' );
+
+function myplugin_register_rest_fields() {
+
+    register_rest_field(
+        'post', // Can also be an array: array( 'post', 'page' )
+        'reading_time_minutes',
+        array(
+            'get_callback'    => 'myplugin_get_reading_time',
+            'update_callback' => null, // Read-only — no update support
+            'schema'          => array(
+                'description' => 'Estimated reading time in minutes, calculated from content length.',
+                'type'        => 'integer',
+                'context'     => array( 'view', 'edit' ),
+                'readonly'    => true,
+            ),
+        )
+    );
+}
+
+/**
+ * Calculates estimated reading time from post content.
+ *
+ * @param array           $post_data  The prepared post data array (same shape as the REST response).
+ * @param string          $attribute  The field name being retrieved ('reading_time_minutes').
+ * @param WP_REST_Request $request    The current REST request.
+ * @param string          $object_type The object type ('post').
+ * @return int Estimated reading time in minutes.
+ */
+function myplugin_get_reading_time( $post_data, $attribute, $request, $object_type ) {
+    $post         = get_post( $post_data['id'] );
+    $word_count   = str_word_count( wp_strip_all_tags( $post->post_content ) );
+    $words_per_min = 200;
+
+    return (int) ceil( $word_count / $words_per_min );
+}
+```
+
+### Example: Readable and Writable Custom Field
+
+```php
+add_action( 'rest_api_init', 'myplugin_register_sponsor_field' );
+
+function myplugin_register_sponsor_field() {
+    register_rest_field(
+        'post',
+        'sponsor_name',
+        array(
+            'get_callback'    => function ( $post_data ) {
+                return get_post_meta( $post_data['id'], '_sponsor_name', true );
+            },
+            'update_callback' => function ( $value, WP_Post $post ) {
+                update_post_meta( $post->ID, '_sponsor_name', sanitize_text_field( $value ) );
+            },
+            'schema'          => array(
+                'description' => 'Name of the post sponsor.',
+                'type'        => 'string',
+                'context'     => array( 'view', 'edit' ),
+            ),
+        )
+    );
+}
+```
+
+The field is now part of the REST response and can be written in a single PATCH request:
+
+```bash
+# Read: the field appears alongside standard post fields
+curl https://example.com/wp-json/wp/v2/posts/42
+# "sponsor_name": "Acme Corp"
+
+# Write: update the field value
+curl -X PATCH https://example.com/wp-json/wp/v2/posts/42 \
+     -u "admin:AppPasswordHere" \
+     -H "Content-Type: application/json" \
+     -d '{"sponsor_name": "New Sponsor Inc."}'
+```
+
+### Registering Fields on Multiple Object Types
+
+Pass an array to `register_rest_field()` to attach the same field to several object types at once:
+
+```php
+add_action( 'rest_api_init', function () {
+    register_rest_field(
+        array( 'post', 'page', 'product' ),
+        'last_modified_by',
+        array(
+            'get_callback' => function ( $object_data ) {
+                $post       = get_post( $object_data['id'] );
+                $last_editor = get_post_meta( $post->ID, '_edit_last', true );
+                $user       = $last_editor ? get_userdata( $last_editor ) : false;
+
+                return $user ? $user->display_name : null;
+            },
+            'schema' => array(
+                'description' => 'Display name of the last user to edit this object.',
+                'type'        => array( 'string', 'null' ),
+                'context'     => array( 'view', 'edit' ),
+                'readonly'    => true,
+            ),
+        )
+    );
+} );
+```

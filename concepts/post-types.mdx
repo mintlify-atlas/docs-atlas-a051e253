@@ -1,0 +1,158 @@
+---
+title: "WordPress Post Types: Built-in and Custom Content Models"
+sidebarTitle: "Post Types"
+description: "Explore the WordPress data model: the WP_Post object, built-in post types, post statuses, and how to query posts with get_post() and get_posts()."
+---
+
+Every piece of content in WordPress — from a blog post to a page to an uploaded image — is stored in the `wp_posts` database table and represented in PHP as a `WP_Post` object. The **post type** field distinguishes these content kinds from one another and controls which admin UI, REST API endpoints, and features are available for each.
+
+## Built-in Post Types
+
+WordPress ships with five built-in post types that cover the most common content patterns.
+
+| Post Type | Slug | Description |
+|---|---|---|
+| Post | `post` | Chronological blog entries; supports categories and tags |
+| Page | `page` | Hierarchical static content; no taxonomy by default |
+| Attachment | `attachment` | Uploaded media files (images, documents, video) |
+| Revision | `revision` | Auto-saved and manual revision snapshots |
+| Navigation Menu Item | `nav_menu_item` | Individual items in a WordPress navigation menu |
+
+---
+
+## The `WP_Post` Object
+
+Every post in memory is an instance of `WP_Post` (defined in `wp-includes/class-wp-post.php`). The most commonly used public properties are:
+
+<ResponseField name="ID" type="int">
+  The unique post ID, auto-incremented by the database.
+</ResponseField>
+
+<ResponseField name="post_title" type="string">
+  The human-readable title of the post.
+</ResponseField>
+
+<ResponseField name="post_content" type="string">
+  The full body content, stored as raw HTML or block markup.
+</ResponseField>
+
+<ResponseField name="post_excerpt" type="string">
+  An optional hand-written summary; falls back to a trimmed version of `post_content`.
+</ResponseField>
+
+<ResponseField name="post_status" type="string">
+  Lifecycle state of the post: `publish`, `draft`, `pending`, `private`, or `trash`.
+</ResponseField>
+
+<ResponseField name="post_type" type="string">
+  The post type slug, e.g. `post`, `page`, or a custom type.
+</ResponseField>
+
+<ResponseField name="post_author" type="string">
+  The numeric ID of the WordPress user who owns this post, stored as a string.
+</ResponseField>
+
+<ResponseField name="post_date" type="string">
+  Publication date and time in `Y-m-d H:i:s` format, local timezone.
+</ResponseField>
+
+<ResponseField name="post_name" type="string">
+  The URL slug (permalink segment) for this post.
+</ResponseField>
+
+<ResponseField name="post_parent" type="int">
+  ID of the parent post. Non-zero for hierarchical types like pages and attachments.
+</ResponseField>
+
+---
+
+## Fetching Posts
+
+### `get_post()` — Single post by ID
+
+```php
+// Signature from wp-includes/post.php
+get_post( $post = null, $output = OBJECT, $filter = 'raw' )
+```
+
+Pass a post ID (or a `WP_Post` / `stdClass`) to retrieve the full `WP_Post` object. When called with no argument inside the Loop, it returns the current global post.
+
+```php
+<?php
+$post_id = 42;
+$post    = get_post( $post_id );
+
+if ( $post instanceof WP_Post ) {
+    echo esc_html( $post->post_title );
+    echo wp_kses_post( $post->post_content );
+}
+```
+
+Pass `ARRAY_A` as the `$output` argument to receive an associative array instead of an object.
+
+```php
+<?php
+$post_array = get_post( 42, ARRAY_A );
+echo esc_html( $post_array['post_title'] );
+```
+
+### `get_posts()` — Multiple posts
+
+```php
+// Signature from wp-includes/post.php
+get_posts( $args = null )
+```
+
+`get_posts()` is a thin wrapper around `WP_Query` with sensible defaults. It returns an array of `WP_Post` objects and suppresses filters by default.
+
+```php
+<?php
+$recent_posts = get_posts( [
+    'numberposts' => 5,
+    'post_type'   => 'post',
+    'post_status' => 'publish',
+    'orderby'     => 'date',
+    'order'       => 'DESC',
+] );
+
+foreach ( $recent_posts as $post ) {
+    printf(
+        '<a href="%s">%s</a>',
+        esc_url( get_permalink( $post->ID ) ),
+        esc_html( $post->post_title )
+    );
+}
+```
+
+<Tip>
+  For pagination, meta queries, or taxonomy queries, use `WP_Query` directly.
+  `get_posts()` sets `no_found_rows = true`, which skips the `SQL_CALC_FOUND_ROWS`
+  call and makes it faster for simple lists that don't need a total count.
+</Tip>
+
+---
+
+## Post Statuses
+
+Post statuses control whether content is publicly visible and who can access it.
+
+| Status | Slug | Visibility |
+|---|---|---|
+| Published | `publish` | Publicly visible to all visitors |
+| Draft | `draft` | Only visible to editors and authors in the admin |
+| Pending Review | `pending` | Awaiting editorial approval |
+| Private | `private` | Visible only to logged-in users with sufficient capability |
+| Trash | `trash` | Soft-deleted; excluded from all queries by default |
+
+By default, `get_posts()` and `WP_Query` return only `publish` posts. Pass a `post_status` argument to query other statuses — but verify capabilities first to avoid leaking private content.
+
+---
+
+## Custom Post Types
+
+WordPress lets you define entirely new content models beyond the built-ins. Custom post types get their own admin menu, REST API namespace, and can be associated with any taxonomy.
+
+<Card title="Registering Custom Post Types" icon="file-plus" href="/plugins/custom-post-types">
+  Learn how to call `register_post_type()` with labels, capabilities, REST API
+  support, and custom rewrite rules in the Custom Post Types guide.
+</Card>

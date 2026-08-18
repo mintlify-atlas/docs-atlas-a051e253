@@ -1,0 +1,162 @@
+---
+title: "WordPress Options API and Transients for Persistent Storage"
+sidebarTitle: "Options API"
+description: "Use get_option, update_option, add_option, and delete_option for persistent settings storage, and the transients API for time-limited caching."
+---
+
+WordPress provides two complementary APIs for persisting data across requests: the **Options API** for permanent key–value storage in the `wp_options` database table, and the **Transients API** for temporary cached values with an automatic expiry. Both are available throughout the WordPress request lifecycle without any bootstrapping — use them in plugins, themes, and mu-plugins. The Options API is ideal for plugin settings, feature flags, and any data that changes infrequently. The Transients API is ideal for expensive external API responses, computed queries, and anything that can be regenerated if it expires.
+
+## Options API
+
+Options are stored in the `wp_options` table as serialized name–value pairs. WordPress caches frequently-used options in memory during a request, so repeated calls to `get_option()` on the same key are cheap after the first database read.
+
+### Function Signatures
+
+<ParamField body="add_option( $name, $value, $deprecated, $autoload )" type="function">
+  Inserts a new option **only if it does not already exist**. Returns `true` on success, `false` if the option already exists. The `$deprecated` parameter is no longer used. Pass `$autoload = false` to prevent the option from being loaded on every page.
+</ParamField>
+
+<ParamField body="get_option( $option, $default_value )" type="function">
+  Retrieves the value of an option by name. Returns `$default_value` (defaults to `false`) when the option does not exist. Values are automatically unserialized.
+</ParamField>
+
+<ParamField body="update_option( $option, $value, $autoload )" type="function">
+  Stores a value for the named option. If the option does not exist, it is created (equivalent to `add_option()`). Returns `false` if the value has not changed or the update failed. Pass `$autoload = false` to stop the option loading on every request.
+</ParamField>
+
+<ParamField body="delete_option( $option )" type="function">
+  Permanently removes an option from the database. Returns `true` on success, `false` if the option did not exist.
+</ParamField>
+
+### Example: Plugin Settings
+
+```php
+<?php
+/**
+ * Stores the plugin's default options on activation.
+ */
+function myplugin_activate() {
+    add_option( 'myplugin_settings', array(
+        'api_key'      => '',
+        'enable_cache' => true,
+        'max_results'  => 10,
+    ) );
+}
+register_activation_hook( __FILE__, 'myplugin_activate' );
+
+/**
+ * Retrieves a specific setting with a fallback default.
+ *
+ * @param string $key     The setting key.
+ * @param mixed  $default Fallback value.
+ * @return mixed
+ */
+function myplugin_get_setting( $key, $default = null ) {
+    $settings = get_option( 'myplugin_settings', array() );
+    return isset( $settings[ $key ] ) ? $settings[ $key ] : $default;
+}
+
+/**
+ * Updates a single setting while preserving others.
+ *
+ * @param string $key   The setting key to update.
+ * @param mixed  $value The new value.
+ */
+function myplugin_update_setting( $key, $value ) {
+    $settings         = get_option( 'myplugin_settings', array() );
+    $settings[ $key ] = $value;
+    update_option( 'myplugin_settings', $settings );
+}
+
+/**
+ * Removes all plugin options on uninstall.
+ */
+function myplugin_uninstall() {
+    delete_option( 'myplugin_settings' );
+}
+register_uninstall_hook( __FILE__, 'myplugin_uninstall' );
+```
+
+<Tip>
+Always prefix option names with your plugin's unique slug (e.g. `myplugin_`) to avoid collisions with other plugins, themes, and WordPress core. Option names are global — two plugins storing data under the key `settings` will silently overwrite each other.
+</Tip>
+
+<Note>
+Pass `$autoload = false` to `add_option()` or `update_option()` for options that are only needed on specific admin pages or rarely-triggered code paths. WordPress loads all autoloaded options in a single query on every page load, so reducing the autoload set improves performance for high-traffic sites.
+</Note>
+
+## Transients API
+
+Transients extend the Options API with a time-to-live (TTL). When an external object cache (such as Redis or Memcached) is active, `set_transient()` and `get_transient()` delegate to it automatically, making transients a transparent caching layer. Without an external cache they fall back to the `wp_options` table using `_transient_` prefixed keys.
+
+### Function Signatures
+
+<ParamField body="set_transient( $transient, $value, $expiration )" type="function">
+  Stores a value with an optional expiry in seconds. Pass `0` for no expiration (though this is unusual; use `update_option()` for permanent data instead). Returns `true` on success.
+</ParamField>
+
+<ParamField body="get_transient( $transient )" type="function">
+  Retrieves the stored value. Returns `false` if the transient does not exist, has expired, or was explicitly deleted. Always check for `false` before using the returned value.
+</ParamField>
+
+<ParamField body="delete_transient( $transient )" type="function">
+  Removes the transient and its associated timeout record immediately. Use this to invalidate cache when the underlying data changes.
+</ParamField>
+
+### Example: Cache-Aside Pattern
+
+The cache-aside pattern checks the cache first and populates it only on a miss:
+
+```php
+<?php
+/**
+ * Retrieves the latest posts from an external API, caching results for 1 hour.
+ *
+ * @return array List of post data arrays.
+ */
+function myplugin_get_featured_posts() {
+    $cache_key = 'myplugin_featured_posts';
+
+    // Attempt to return the cached value.
+    $cached = get_transient( $cache_key );
+    if ( false !== $cached ) {
+        return $cached;
+    }
+
+    // Cache miss: fetch fresh data from the external API.
+    $response = wp_remote_get( 'https://api.example.com/posts?featured=1' );
+
+    if ( is_wp_error( $response ) ) {
+        return array();
+    }
+
+    $posts = json_decode( wp_remote_retrieve_body( $response ), true );
+
+    if ( empty( $posts ) || ! is_array( $posts ) ) {
+        return array();
+    }
+
+    // Cache for 1 hour (3600 seconds).
+    set_transient( $cache_key, $posts, HOUR_IN_SECONDS );
+
+    return $posts;
+}
+
+/**
+ * Clears the featured posts cache when a post is saved.
+ *
+ * @param int $post_id The ID of the post being saved.
+ */
+function myplugin_invalidate_featured_cache( $post_id ) {
+    delete_transient( 'myplugin_featured_posts' );
+}
+add_action( 'save_post', 'myplugin_invalidate_featured_cache' );
+```
+
+<Tip>
+WordPress defines several time constants you can use for readable expiration values: `MINUTE_IN_SECONDS` (60), `HOUR_IN_SECONDS` (3600), `DAY_IN_SECONDS` (86400), `WEEK_IN_SECONDS` (604800), and `MONTH_IN_SECONDS` (2592000). Use these instead of raw integers for clarity.
+</Tip>
+
+<Warning>
+Do not assume a transient will persist for its full TTL. WordPress can delete transients early when running database maintenance, and deployments that flush the object cache will also remove all transients immediately. Always treat `false` as a possible return value from `get_transient()` and write your code to regenerate the value gracefully.
+</Warning>

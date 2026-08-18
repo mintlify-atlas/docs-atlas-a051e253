@@ -1,0 +1,280 @@
+---
+title: "Using Actions and Filters to Extend WordPress"
+sidebarTitle: "Actions & Filters"
+description: "Use add_action and add_filter in WordPress plugins to hook callbacks into the core execution lifecycle, modify data, and respond to events."
+---
+
+WordPress's hook system is the primary extension mechanism for both plugins and themes. There are two types of hooks: **actions**, which let your code run at specific points during execution, and **filters**, which let you intercept and modify data before it is used or output. All hook functions are defined in `wp-includes/plugin.php` and implemented through the `WP_Hook` class. Understanding priority, accepted arguments, and removal is essential to writing predictable, conflict-free plugin code.
+
+## Actions
+
+An action hook fires at a specific moment in WordPress's execution — such as after a post is saved or before the page header is rendered. Your callback performs side effects (writes to the database, enqueues assets, sends emails) but does not return a value.
+
+### `add_action()`
+
+```php
+add_action( $hook_name, $callback, $priority, $accepted_args );
+```
+
+<ParamField path="hook_name" type="string" required>
+  The name of the action hook to attach to — for example `'init'`, `'wp_enqueue_scripts'`, or `'save_post'`.
+</ParamField>
+
+<ParamField path="callback" type="callable" required>
+  A PHP callable (function name string, closure, or `array( $object, 'method' )`) that will be invoked when the action fires.
+</ParamField>
+
+<ParamField path="priority" type="int" default="10">
+  Controls execution order. Lower numbers run earlier. Callbacks with the same priority execute in the order they were added.
+</ParamField>
+
+<ParamField path="accepted_args" type="int" default="1">
+  The number of arguments your callback will accept from `do_action()`. Must not exceed the number of arguments the hook actually passes.
+</ParamField>
+
+### Common Action Examples
+
+<CodeGroup>
+
+```php Registering on init
+<?php
+add_action( 'init', 'my_plugin_register_post_types' );
+
+function my_plugin_register_post_types() {
+    register_post_type( 'book', array(
+        'label'    => __( 'Books', 'my-plugin' ),
+        'public'   => true,
+        'supports' => array( 'title', 'editor', 'thumbnail' ),
+    ) );
+}
+```
+
+```php Enqueueing scripts
+<?php
+add_action( 'wp_enqueue_scripts', 'my_plugin_enqueue_assets' );
+
+function my_plugin_enqueue_assets() {
+    wp_enqueue_style(
+        'my-plugin-style',
+        MY_PLUGIN_URL . 'assets/css/front.css',
+        array(),
+        MY_PLUGIN_VERSION
+    );
+
+    wp_enqueue_script(
+        'my-plugin-script',
+        MY_PLUGIN_URL . 'assets/js/front.js',
+        array( 'jquery' ),
+        MY_PLUGIN_VERSION,
+        true  // Load in footer.
+    );
+}
+```
+
+```php Hooking into save_post
+<?php
+// save_post passes $post_id, $post, and $update — declare $accepted_args = 3.
+add_action( 'save_post', 'my_plugin_save_meta', 10, 3 );
+
+function my_plugin_save_meta( $post_id, $post, $update ) {
+    // Bail on autosave or if the nonce is absent/invalid.
+    if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
+        return;
+    }
+
+    if ( ! isset( $_POST['my_plugin_nonce'] ) ||
+         ! wp_verify_nonce( $_POST['my_plugin_nonce'], 'my_plugin_save_meta' ) ) {
+        return;
+    }
+
+    if ( isset( $_POST['my_meta_field'] ) ) {
+        update_post_meta(
+            $post_id,
+            '_my_meta_field',
+            sanitize_text_field( $_POST['my_meta_field'] )
+        );
+    }
+}
+```
+
+</CodeGroup>
+
+## Filters
+
+A filter hook transforms a value before WordPress uses it. Your callback receives the value (and optionally additional context arguments), modifies it, and **must return** the result.
+
+### `add_filter()`
+
+```php
+add_filter( $hook_name, $callback, $priority, $accepted_args );
+```
+
+<ParamField path="hook_name" type="string" required>
+  The name of the filter hook — for example `'the_content'`, `'wp_title'`, or `'body_class'`.
+</ParamField>
+
+<ParamField path="callback" type="callable" required>
+  A callable that receives the current value as its first argument, optionally additional arguments, and must return the (possibly modified) value.
+</ParamField>
+
+<ParamField path="priority" type="int" default="10">
+  Execution order. Use a lower number to run before other plugins, a higher number to run after them.
+</ParamField>
+
+<ParamField path="accepted_args" type="int" default="1">
+  Declare how many arguments your callback accepts. Must match how many you actually use.
+</ParamField>
+
+### Common Filter Examples
+
+<CodeGroup>
+
+```php Filtering the_content
+<?php
+add_filter( 'the_content', 'my_plugin_append_disclaimer' );
+
+function my_plugin_append_disclaimer( $content ) {
+    // Only append on single post views for the 'post' post type.
+    if ( is_single() && in_the_loop() && is_main_query() ) {
+        $disclaimer = '<p class="disclaimer">'
+            . esc_html__( 'This post is for informational purposes only.', 'my-plugin' )
+            . '</p>';
+        $content .= $disclaimer;
+    }
+    return $content;
+}
+```
+
+```php Filtering wp_title
+<?php
+// wp_title passes $title and $sep — declare $accepted_args = 2.
+add_filter( 'wp_title', 'my_plugin_custom_title', 10, 2 );
+
+function my_plugin_custom_title( $title, $sep ) {
+    if ( is_home() || is_front_page() ) {
+        return get_bloginfo( 'name' ) . ' ' . $sep . ' ' . get_bloginfo( 'description' );
+    }
+    return $title;
+}
+```
+
+```php Filtering body_class
+<?php
+// body_class passes $classes array and $class string — declare $accepted_args = 2.
+add_filter( 'body_class', 'my_plugin_add_body_classes', 10, 2 );
+
+function my_plugin_add_body_classes( $classes, $class ) {
+    if ( is_singular( 'book' ) ) {
+        $classes[] = 'is-book-page';
+    }
+
+    if ( is_user_logged_in() ) {
+        $classes[] = 'user-is-logged-in';
+    }
+
+    return $classes;
+}
+```
+
+</CodeGroup>
+
+## Removing Hooks
+
+To remove a callback you (or another plugin) added, use `remove_action()` or `remove_filter()`. The `$priority` must exactly match the priority used when the hook was added, or WordPress will not find it.
+
+```php
+<?php
+// Remove a function callback.
+remove_action( 'wp_head', 'wp_generator' );
+remove_filter( 'the_content', 'wpautop' );
+
+// Remove a static method callback.
+remove_action( 'init', array( 'My_Plugin_Class', 'setup' ), 10 );
+
+// Remove an instance method callback — you need the same object reference.
+global $my_plugin_instance;
+remove_action( 'save_post', array( $my_plugin_instance, 'save_meta' ), 10 );
+```
+
+To remove **all** callbacks on a hook at once, use `remove_all_actions()` or `remove_all_filters()`. Pass a priority to remove only callbacks registered at that level.
+
+```php
+<?php
+// Remove all callbacks on a hook regardless of priority.
+remove_all_filters( 'the_content' );
+
+// Remove only callbacks registered at priority 20.
+remove_all_actions( 'shutdown', 20 );
+```
+
+## Checking Whether Hooks Are Registered
+
+Use `has_action()` and `has_filter()` for conditional logic. When called with only `$hook_name`, both return a boolean. When called with a `$callback` argument, they return the callback's priority (an integer) or `false` — use `===` for the false check.
+
+```php
+<?php
+// Check if anything is hooked to 'init'.
+if ( has_action( 'init' ) ) {
+    // At least one callback is registered.
+}
+
+// Get the priority of a specific callback (or false if not registered).
+$priority = has_filter( 'the_content', 'my_plugin_append_disclaimer' );
+if ( false !== $priority ) {
+    echo 'Registered at priority: ' . $priority;
+}
+```
+
+## Checking if a Hook Has Already Fired
+
+`did_action( $hook )` returns the number of times an action has been fired during the current request. A return value of `0` means the hook has not fired; any positive integer means it has.
+
+```php
+<?php
+// Only run setup logic after 'init' has already fired.
+if ( did_action( 'init' ) ) {
+    my_plugin_late_setup();
+}
+
+// Check if the hook fired exactly once (useful to prevent double execution).
+if ( 1 === did_action( 'after_setup_theme' ) ) {
+    // Runs only on the first firing during this request.
+}
+```
+
+## Object Methods as Callbacks
+
+Pass instance methods as a two-element array: `array( $object, 'method_name' )`. Pass static methods as `array( 'ClassName', 'method_name' )` or `'ClassName::method_name'`.
+
+```php
+<?php
+class My_Plugin {
+
+    public function __construct() {
+        // Instance method callback — pass $this by reference.
+        add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_assets' ) );
+        add_filter( 'the_content',        array( $this, 'filter_content' ) );
+
+        // Static method callback — no instance needed.
+        add_action( 'init', array( 'My_Plugin', 'register_post_types' ) );
+    }
+
+    public function enqueue_assets() {
+        wp_enqueue_style( 'my-plugin', MY_PLUGIN_URL . 'assets/css/main.css' );
+    }
+
+    public function filter_content( $content ) {
+        return $content . '<p class="plugin-footer">Powered by My Plugin</p>';
+    }
+
+    public static function register_post_types() {
+        // register_post_type() calls here.
+    }
+}
+
+$my_plugin = new My_Plugin();
+```
+
+<Tip>
+  **Priority guidelines:** The default priority is `10`. Use a **lower** number (e.g., `5` or `1`) when your callback must run before other plugins' callbacks on the same hook — for example, sanitizing data before it is processed. Use a **higher** number (e.g., `20`, `99`, or `PHP_INT_MAX`) when your callback must run last — for example, performing a final output transformation after all other modifications. Avoid `0` and negative priorities; they work but are confusing to other developers reading your code.
+</Tip>

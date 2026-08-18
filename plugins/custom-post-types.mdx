@@ -1,0 +1,130 @@
+---
+title: "Register Custom Post Types in WordPress"
+sidebarTitle: "Custom Post Types"
+description: "Use register_post_type() to add custom content types with full labels, capabilities, and REST API support for the block editor and headless sites."
+---
+
+Custom post types let you model any kind of structured content beyond the built-in `post` and `page` types — books, events, products, portfolios, and more. WordPress stores them in the same `wp_posts` table and gives them their own admin screens, URL slugs, and archive pages. You register a custom post type by calling `register_post_type()` inside an `init` action hook, which runs early enough for WordPress to incorporate the type into rewrite rules, admin menus, and REST API endpoints.
+
+## Registering a Custom Post Type
+
+The `register_post_type()` function accepts a post type key (max 20 characters, lowercase, no spaces) and an arguments array. It must be called on the `init` action:
+
+```php
+<?php
+/**
+ * Registers the 'book' custom post type.
+ */
+function myplugin_register_book_post_type() {
+    $labels = array(
+        'name'          => _x( 'Books', 'Post type general name', 'myplugin' ),
+        'singular_name' => _x( 'Book', 'Post type singular name', 'myplugin' ),
+        'add_new_item'  => __( 'Add New Book', 'myplugin' ),
+        'edit_item'     => __( 'Edit Book', 'myplugin' ),
+        'view_item'     => __( 'View Book', 'myplugin' ),
+        'search_items'  => __( 'Search Books', 'myplugin' ),
+        'not_found'     => __( 'No books found.', 'myplugin' ),
+        'menu_name'     => __( 'Books', 'myplugin' ),
+    );
+
+    $args = array(
+        'labels'              => $labels,
+        'description'         => __( 'A collection of books managed by the plugin.', 'myplugin' ),
+
+        // Visibility and UI.
+        'public'              => true,
+        'publicly_queryable'  => true,
+        'show_ui'             => true,
+        'show_in_menu'        => true,
+
+        // Block editor and REST API support.
+        'show_in_rest'        => true,
+
+        // Features shown in the editor.
+        'supports'            => array(
+            'title',
+            'editor',
+            'thumbnail',
+            'excerpt',
+            'custom-fields',
+        ),
+
+        // Archives and URL structure.
+        'has_archive'         => true,
+        'rewrite'             => array( 'slug' => 'books' ),
+
+        // Capabilities.
+        'capability_type'     => 'post',
+    );
+
+    register_post_type( 'book', $args );
+}
+add_action( 'init', 'myplugin_register_book_post_type' );
+```
+
+<Note>
+After registering a new post type, WordPress needs to regenerate its rewrite rules to create the correct front-end URLs. Visit **Settings → Permalinks** in the admin and click **Save Changes** to flush the rewrite rules. You can also call `flush_rewrite_rules()` programmatically, but only do this on plugin activation — never on every request, as it is expensive.
+</Note>
+
+## Key Arguments Reference
+
+<Accordion title="labels">
+  An associative array of UI strings used throughout the admin. The most important keys are `name` (plural), `singular_name`, `add_new_item`, `edit_item`, `view_item`, and `search_items`. Use `_x()` for translatable strings that need context.
+</Accordion>
+
+<Accordion title="public">
+  When `true`, the post type is intended for public use: it appears in search results, has a publicly queryable front-end URL, and displays an admin UI. Sets defaults for `publicly_queryable`, `show_ui`, and `show_in_nav_menus` unless those are explicitly overridden.
+</Accordion>
+
+<Accordion title="supports">
+  An array of core editor features the post type enables. Common values: `'title'`, `'editor'`, `'thumbnail'` (featured image), `'excerpt'`, `'author'`, `'comments'`, `'revisions'`, `'page-attributes'`, `'custom-fields'`.
+</Accordion>
+
+<Accordion title="show_in_rest">
+  Set to `true` to expose the post type in the REST API and enable the block (Gutenberg) editor. Without this, posts of this type are edited with the classic editor only.
+</Accordion>
+
+<Accordion title="has_archive">
+  When `true`, WordPress creates an archive page at the slug (e.g. `/books/`). You can also pass a string to use a different slug for the archive than the one set in `rewrite`.
+</Accordion>
+
+<Accordion title="capability_type">
+  The base string WordPress uses to construct capability names. Using `'post'` re-uses the standard `edit_posts`, `publish_posts`, etc. Using a custom string like `'book'` creates distinct `edit_books`, `publish_books` capabilities you can assign to roles.
+</Accordion>
+
+<Tip>
+Set `show_in_rest => true` to make the post type available in the block editor and accessible to the REST API. This is required for full Gutenberg support and for headless WordPress setups consuming content via `/wp-json/wp/v2/{rest_base}`.
+</Tip>
+
+## Utility Functions
+
+### Check if a Post Type Exists
+
+```php
+<?php
+if ( post_type_exists( 'book' ) ) {
+    // The 'book' post type is registered.
+}
+```
+
+`post_type_exists( $post_type )` returns `true` if the given post type key has been registered.
+
+### List Registered Post Types
+
+```php
+<?php
+// Returns an array of all public post type names.
+$public_types = get_post_types( array( 'public' => true ), 'names' );
+
+// Returns WP_Post_Type objects for all post types with REST support.
+$rest_types = get_post_types(
+    array( 'show_in_rest' => true ),
+    'objects'
+);
+
+foreach ( $rest_types as $type ) {
+    echo esc_html( $type->label ) . "\n";
+}
+```
+
+`get_post_types( $args, $output, $operator )` accepts an array of property filters, an output format of `'names'` or `'objects'`, and a logical operator (`'and'`, `'or'`, or `'not'`) for matching against the filters.

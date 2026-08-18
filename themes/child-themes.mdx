@@ -1,0 +1,184 @@
+---
+title: "Create a WordPress Child Theme to Customize Safely"
+sidebarTitle: "Child Themes"
+description: "Build a WordPress child theme with a style.css Template header to safely override parent styles, templates, and functions without losing changes on updates."
+---
+
+A child theme inherits all the templates, styles, and functionality of its parent while letting you override only the parts you want to change. When you activate a child theme, WordPress loads the parent theme's files as a base and then checks the child theme's directory first whenever it looks for a template, a stylesheet, or a function. The core benefit is that customizations live entirely in the child theme directory — upgrading the parent theme replaces only the parent's files and leaves your changes intact. This makes child themes the recommended approach any time you need to customize a theme you did not author.
+
+## How WordPress Resolves Files
+
+WordPress uses two global paths to track the active theme structure:
+
+- `get_stylesheet_directory()` — always returns the **child** theme's directory path.
+- `get_template_directory()` — returns the **parent** theme's directory path (identical to `get_stylesheet_directory()` when no child theme is active).
+
+The `is_child_theme()` function checks whether these two paths differ:
+
+```php
+<?php
+// Returns true when a child theme is active.
+if ( is_child_theme() ) {
+    // Child-theme-specific logic here.
+}
+```
+
+## Required: style.css with the Template Header
+
+A child theme requires exactly one file: `style.css` with a `Template` field in the header comment pointing to the **folder name** (not the display name) of the parent theme. Create a new directory inside `wp-content/themes/` for your child theme.
+
+```css
+/*
+ * Theme Name:  Twenty Twenty-Four Child
+ * Theme URI:   https://example.com/twentytwentyfour-child
+ * Description: A child theme of Twenty Twenty-Four.
+ * Author:      Your Name
+ * Author URI:  https://example.com
+ * Version:     1.0.0
+ * Template:    twentytwentyfour
+ * License:     GNU General Public License v2 or later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
+ * Text Domain: twentytwentyfour-child
+ */
+```
+
+<Warning>
+  The `Template` value must exactly match the **directory name** of the parent theme inside `wp-content/themes/`, not the "Theme Name" shown in the admin. For example, if the parent theme folder is `my-theme-2025`, write `Template: my-theme-2025`.
+</Warning>
+
+## Enqueueing the Parent Stylesheet
+
+For classic parent themes, you must explicitly enqueue the parent stylesheet in your child theme's `functions.php`. Do not use `@import` in `style.css` — that creates a blocking extra HTTP request and is deprecated.
+
+```php
+<?php
+/**
+ * Enqueue parent and child theme stylesheets.
+ *
+ * wp_enqueue_style() signature:
+ *   wp_enqueue_style( $handle, $src, $deps, $ver, $media )
+ */
+function mytheme_child_enqueue_styles() {
+    // 1. Enqueue the parent stylesheet.
+    wp_enqueue_style(
+        'parent-style',
+        get_template_directory_uri() . '/style.css',
+        array(),
+        wp_get_theme( get_template() )->get( 'Version' )
+    );
+
+    // 2. Enqueue the child stylesheet — depend on parent so it loads after.
+    wp_enqueue_style(
+        'child-style',
+        get_stylesheet_directory_uri() . '/style.css',
+        array( 'parent-style' ),
+        wp_get_theme()->get( 'Version' )
+    );
+}
+add_action( 'wp_enqueue_scripts', 'mytheme_child_enqueue_styles' );
+```
+
+<Note>
+  For **block themes**, the parent's stylesheet is usually enqueued automatically — you typically do not need `functions.php` just to load the parent's CSS. A `style.css` with the `Template` header is still required to identify the relationship, but most configuration is done by overriding templates and `theme.json`.
+</Note>
+
+## Overriding Templates
+
+WordPress uses `locate_template()` (which calls `get_stylesheet_directory()` first) to find templates, so any file you place in the child theme at the same relative path as a parent template automatically takes precedence.
+
+<Steps>
+  <Step title="Find the parent template to override">
+    Open the parent theme's directory and locate the template file. For example, to override the single post layout: `wp-content/themes/twentytwentyfour/templates/single.html` (block theme) or `wp-content/themes/twenty-twenty-one/single.php` (classic theme).
+  </Step>
+  <Step title="Copy it into your child theme">
+    Copy the file to the same relative path inside your child theme directory. Do not modify the parent's copy.
+    ```
+    wp-content/themes/twentytwentyfour-child/
+    └── templates/
+        └── single.html   ← your customized version
+    ```
+  </Step>
+  <Step title="Edit the child copy">
+    Make your changes in the child theme's file. WordPress loads the child's version first and never touches the parent's original.
+  </Step>
+</Steps>
+
+For classic PHP templates, override with a `.php` file at the same path:
+
+```
+wp-content/themes/classic-child/
+├── style.css
+├── functions.php
+└── single.php   ← overrides parent's single.php
+```
+
+## Overriding Functions
+
+Some parent theme functions are declared as pluggable — wrapped in `function_exists()` checks — specifically so child themes and plugins can replace them. Always check whether a function already exists before defining it:
+
+```php
+<?php
+/**
+ * Override a pluggable parent theme function.
+ * The parent theme wraps its version like:
+ *   if ( ! function_exists( 'parent_theme_posted_on' ) ) { ... }
+ */
+if ( ! function_exists( 'parent_theme_posted_on' ) ) {
+    function parent_theme_posted_on() {
+        echo '<span class="posted-on">'
+            . esc_html( get_the_date( 'F j, Y' ) )
+            . '</span>';
+    }
+}
+```
+
+For non-pluggable parent functions — ones without a `function_exists()` guard — use action and filter hooks instead of trying to redefine the function:
+
+```php
+<?php
+/**
+ * Use filters/actions to extend or alter parent theme behavior
+ * without touching the parent's function directly.
+ */
+add_filter( 'the_content', function( $content ) {
+    if ( is_single() ) {
+        $content .= '<p class="content-note">Thanks for reading!</p>';
+    }
+    return $content;
+} );
+```
+
+## Block Child Themes
+
+A block theme child works the same way: create a directory, add `style.css` with the `Template` header, and override templates by placing files at matching paths under `templates/` in the child theme directory. You can also include your own `theme.json` — WordPress merges the child's `theme.json` on top of the parent's, so you only need to specify the values you want to change:
+
+```json
+{
+  "$schema": "https://schemas.wp.org/trunk/theme.json",
+  "version": 3,
+  "settings": {
+    "color": {
+      "palette": [
+        { "name": "Brand Blue", "slug": "brand-blue", "color": "#003087" },
+        { "name": "Brand Gold", "slug": "brand-gold", "color": "#ffc72c" }
+      ]
+    }
+  }
+}
+```
+
+This child `theme.json` adds two palette colors without removing the parent theme's other settings.
+
+<Note>
+  Child themes work with both classic and block parent themes. A classic child theme of a classic parent is the most common pattern. A block child theme of a block parent (like Twenty Twenty-Four) is the recommended approach for customizing modern WordPress themes.
+</Note>
+
+## Minimal File Checklist
+
+| File | Classic child | Block child |
+|---|---|---|
+| `style.css` with `Template` header | ✅ Required | ✅ Required |
+| `functions.php` with enqueue hook | ✅ Required | Optional |
+| `index.php` | Optional (falls back to parent) | Not used |
+| `templates/index.html` | Not used | Optional (falls back to parent) |
+| `theme.json` | Optional | Optional (merged with parent) |

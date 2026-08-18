@@ -1,0 +1,397 @@
+---
+title: "theme.json: Control WordPress Theme Settings and Styles"
+sidebarTitle: "theme.json"
+description: "Complete reference for theme.json, covering version, settings, styles, customTemplates, templateParts, and patterns for WordPress block theme configuration."
+---
+
+`theme.json` is a declarative configuration file that lives in the root of your theme directory. It replaces the scattered `add_theme_support()` calls, hardcoded CSS custom properties, and editor stylesheets that classic themes rely on, replacing them with a single, versioned JSON document. WordPress merges the core defaults, any active plugin settings, and your theme's `theme.json` into one resolved configuration that controls what the block editor exposes to users, what CSS custom properties are generated, and how individual blocks look out of the box. Both classic themes and block themes can use `theme.json`, but it is indispensable for block themes.
+
+<Tip>
+  Every setting you define in `theme.json` automatically generates a corresponding CSS custom property on `:root` (for presets) or `body` (for global styles). For example, a color with slug `brand-blue` becomes `--wp--preset--color--brand-blue`, which you can reference in CSS, in block styles, and in the `styles` section of `theme.json` itself.
+</Tip>
+
+## Top-Level Structure
+
+```json
+{
+  "$schema": "https://schemas.wp.org/trunk/theme.json",
+  "version": 3,
+  "settings": {},
+  "styles": {},
+  "customTemplates": [],
+  "templateParts": [],
+  "patterns": []
+}
+```
+
+| Key | Purpose |
+|---|---|
+| `$schema` | JSON Schema URL for editor validation and autocompletion. Always include it. |
+| `version` | Schema version. Use `3` for WordPress 6.6+. |
+| `settings` | Controls what features and presets the editor exposes. |
+| `styles` | Sets CSS property values on the root, elements, and individual blocks. |
+| `customTemplates` | Registers named templates selectable in the post/page editor. |
+| `templateParts` | Declares reusable parts and assigns them to header/footer/sidebar areas. |
+| `patterns` | An array of pattern slugs to remotely source from the WordPress Pattern Directory. |
+
+## settings
+
+### color
+
+The `color` section defines the palette, gradients, and toggles for color-related controls in the editor.
+
+```json
+{
+  "settings": {
+    "color": {
+      "defaultPalette": false,
+      "defaultGradients": false,
+      "custom": true,
+      "customGradient": true,
+      "palette": [
+        { "name": "Primary",    "slug": "primary",    "color": "#0066cc" },
+        { "name": "Secondary",  "slug": "secondary",  "color": "#444444" },
+        { "name": "Accent",     "slug": "accent",     "color": "#e63946" },
+        { "name": "Background", "slug": "background", "color": "#ffffff" },
+        { "name": "Foreground", "slug": "foreground", "color": "#111111" }
+      ],
+      "gradients": [
+        {
+          "name": "Brand Gradient",
+          "slug": "brand-gradient",
+          "gradient": "linear-gradient(135deg, #0066cc 0%, #e63946 100%)"
+        }
+      ]
+    }
+  }
+}
+```
+
+Each palette entry generates a CSS custom property: `--wp--preset--color--{slug}`. Set `defaultPalette: false` to hide the 21 core colors and show only your theme's palette.
+
+### typography
+
+Controls font-size presets, font families, and which typographic controls appear in the editor.
+
+```json
+{
+  "settings": {
+    "typography": {
+      "customFontSize": true,
+      "defaultFontSizes": false,
+      "dropCap": false,
+      "lineHeight": true,
+      "fontSizes": [
+        { "name": "Small",       "slug": "sm",  "size": "0.875rem" },
+        { "name": "Base",        "slug": "base","size": "1rem"     },
+        { "name": "Medium",      "slug": "md",  "size": "1.25rem"  },
+        { "name": "Large",       "slug": "lg",  "size": "1.75rem"  },
+        { "name": "Extra Large", "slug": "xl",  "size": "2.25rem"  },
+        { "name": "Display",     "slug": "2xl", "size": "3rem"     }
+      ],
+      "fontFamilies": [
+        {
+          "name": "Inter",
+          "slug": "inter",
+          "fontFamily": "Inter, sans-serif",
+          "fontFace": [
+            {
+              "fontFamily": "Inter",
+              "fontWeight": "300 900",
+              "fontStyle": "normal",
+              "fontDisplay": "swap",
+              "src": [ "file:./assets/fonts/Inter-Variable.woff2" ]
+            }
+          ]
+        },
+        {
+          "name": "System UI",
+          "slug": "system",
+          "fontFamily": "system-ui, -apple-system, sans-serif"
+        }
+      ]
+    }
+  }
+}
+```
+
+Font family presets generate `--wp--preset--font-family--{slug}`; font-size presets generate `--wp--preset--font-size--{slug}`.
+
+### spacing
+
+Configures the spacing scale for margin, padding, and gap controls. WordPress uses the `spacingScale` to generate a set of named spacing sizes.
+
+```json
+{
+  "settings": {
+    "spacing": {
+      "margin": true,
+      "padding": true,
+      "blockGap": true,
+      "customSpacingSize": false,
+      "defaultSpacingSizes": false,
+      "units": [ "px", "em", "rem", "vh", "vw", "%" ],
+      "spacingSizes": [
+        { "name": "1",  "slug": "10", "size": "0.25rem" },
+        { "name": "2",  "slug": "20", "size": "0.5rem"  },
+        { "name": "3",  "slug": "30", "size": "0.75rem" },
+        { "name": "4",  "slug": "40", "size": "1rem"    },
+        { "name": "5",  "slug": "50", "size": "1.5rem"  },
+        { "name": "6",  "slug": "60", "size": "2rem"    },
+        { "name": "7",  "slug": "70", "size": "3rem"    }
+      ]
+    }
+  }
+}
+```
+
+### layout
+
+Defines the default content and wide widths used by the constrained layout type. These values apply to any block using the `constrained` layout.
+
+```json
+{
+  "settings": {
+    "layout": {
+      "contentSize": "800px",
+      "wideSize": "1200px"
+    }
+  }
+}
+```
+
+### blocks
+
+Override settings for specific blocks. Keys are the full block name (e.g. `core/paragraph`).
+
+```json
+{
+  "settings": {
+    "blocks": {
+      "core/paragraph": {
+        "typography": {
+          "dropCap": false
+        }
+      },
+      "core/image": {
+        "lightbox": {
+          "allowEditing": true
+        }
+      }
+    }
+  }
+}
+```
+
+## styles
+
+The `styles` section sets CSS values that are applied as inline custom properties or compiled into a stylesheet. It mirrors the `settings` hierarchy but contains actual CSS values rather than toggles and presets.
+
+### Global (root) styles
+
+Values here apply to the `body` element and establish site-wide defaults:
+
+```json
+{
+  "styles": {
+    "color": {
+      "background": "var(--wp--preset--color--background)",
+      "text": "var(--wp--preset--color--foreground)"
+    },
+    "typography": {
+      "fontFamily": "var(--wp--preset--font-family--inter)",
+      "fontSize": "var(--wp--preset--font-size--base)",
+      "lineHeight": "1.6"
+    },
+    "spacing": {
+      "blockGap": "var(--wp--preset--spacing--40)",
+      "padding": {
+        "top": "0px",
+        "right": "var(--wp--preset--spacing--40)",
+        "bottom": "0px",
+        "left": "var(--wp--preset--spacing--40)"
+      }
+    }
+  }
+}
+```
+
+### Element styles
+
+Target HTML elements like headings, links, and buttons:
+
+```json
+{
+  "styles": {
+    "elements": {
+      "link": {
+        "color": {
+          "text": "var(--wp--preset--color--primary)"
+        },
+        ":hover": {
+          "color": {
+            "text": "var(--wp--preset--color--accent)"
+          }
+        }
+      },
+      "h1": {
+        "typography": {
+          "fontSize": "var(--wp--preset--font-size--2xl)",
+          "fontWeight": "700",
+          "lineHeight": "1.15"
+        }
+      },
+      "h2": {
+        "typography": {
+          "fontSize": "var(--wp--preset--font-size--xl)",
+          "fontWeight": "600"
+        }
+      },
+      "button": {
+        "border": { "radius": "4px" },
+        "color": {
+          "background": "var(--wp--preset--color--primary)",
+          "text": "#ffffff"
+        },
+        "spacing": {
+          "padding": {
+            "top": "0.6em",
+            "right": "1.4em",
+            "bottom": "0.6em",
+            "left": "1.4em"
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+### Block styles
+
+Override default styles for a specific block type or block variation:
+
+```json
+{
+  "styles": {
+    "blocks": {
+      "core/site-title": {
+        "typography": {
+          "fontSize": "var(--wp--preset--font-size--lg)",
+          "fontWeight": "700",
+          "textDecoration": "none"
+        }
+      },
+      "core/navigation": {
+        "typography": {
+          "fontFamily": "var(--wp--preset--font-family--system)",
+          "fontSize": "var(--wp--preset--font-size--sm)"
+        }
+      }
+    }
+  }
+}
+```
+
+## Complete Minimal theme.json
+
+The following is a realistic starting point for a block theme, combining the sections above into a cohesive configuration:
+
+```json
+{
+  "$schema": "https://schemas.wp.org/trunk/theme.json",
+  "version": 3,
+  "settings": {
+    "appearanceTools": true,
+    "layout": {
+      "contentSize": "800px",
+      "wideSize": "1200px"
+    },
+    "color": {
+      "defaultPalette": false,
+      "defaultGradients": false,
+      "palette": [
+        { "name": "Primary",    "slug": "primary",    "color": "#0066cc" },
+        { "name": "Secondary",  "slug": "secondary",  "color": "#444444" },
+        { "name": "Accent",     "slug": "accent",     "color": "#e63946" },
+        { "name": "Background", "slug": "background", "color": "#ffffff" },
+        { "name": "Foreground", "slug": "foreground", "color": "#111111" },
+        { "name": "Surface",    "slug": "surface",    "color": "#f5f5f5" }
+      ]
+    },
+    "typography": {
+      "defaultFontSizes": false,
+      "lineHeight": true,
+      "fontSizes": [
+        { "name": "Small",       "slug": "sm",  "size": "0.875rem" },
+        { "name": "Base",        "slug": "base","size": "1rem"     },
+        { "name": "Large",       "slug": "lg",  "size": "1.75rem"  },
+        { "name": "Extra Large", "slug": "xl",  "size": "2.25rem"  },
+        { "name": "Display",     "slug": "2xl", "size": "3rem"     }
+      ],
+      "fontFamilies": [
+        {
+          "name": "Inter",
+          "slug": "inter",
+          "fontFamily": "Inter, sans-serif"
+        }
+      ]
+    },
+    "spacing": {
+      "margin": true,
+      "padding": true,
+      "blockGap": true,
+      "defaultSpacingSizes": false,
+      "spacingSizes": [
+        { "name": "XS", "slug": "xs", "size": "0.5rem"  },
+        { "name": "S",  "slug": "s",  "size": "1rem"    },
+        { "name": "M",  "slug": "m",  "size": "1.5rem"  },
+        { "name": "L",  "slug": "l",  "size": "2.5rem"  },
+        { "name": "XL", "slug": "xl", "size": "4rem"    }
+      ]
+    }
+  },
+  "styles": {
+    "color": {
+      "background": "var(--wp--preset--color--background)",
+      "text": "var(--wp--preset--color--foreground)"
+    },
+    "typography": {
+      "fontFamily": "var(--wp--preset--font-family--inter)",
+      "fontSize": "var(--wp--preset--font-size--base)",
+      "lineHeight": "1.6"
+    },
+    "spacing": {
+      "blockGap": "var(--wp--preset--spacing--m)"
+    },
+    "elements": {
+      "link": {
+        "color": { "text": "var(--wp--preset--color--primary)" },
+        ":hover": { "color": { "text": "var(--wp--preset--color--accent)" } }
+      },
+      "h1": { "typography": { "fontSize": "var(--wp--preset--font-size--2xl)", "lineHeight": "1.15" } },
+      "h2": { "typography": { "fontSize": "var(--wp--preset--font-size--xl)", "lineHeight": "1.2"  } }
+    }
+  },
+  "templateParts": [
+    { "name": "header", "title": "Header", "area": "header" },
+    { "name": "footer", "title": "Footer", "area": "footer" }
+  ],
+  "customTemplates": [
+    { "name": "blank",      "title": "Blank",       "postTypes": ["page"] },
+    { "name": "full-width", "title": "Full Width",   "postTypes": ["page", "post"] }
+  ]
+}
+```
+
+## Generated CSS Custom Properties
+
+WordPress automatically generates CSS custom properties from your `settings` presets. You can reference them anywhere — in `styles`, in block attributes, or in your own CSS files:
+
+| Preset type | Generated property pattern | Example |
+|---|---|---|
+| Color | `--wp--preset--color--{slug}` | `--wp--preset--color--primary` |
+| Font size | `--wp--preset--font-size--{slug}` | `--wp--preset--font-size--lg` |
+| Font family | `--wp--preset--font-family--{slug}` | `--wp--preset--font-family--inter` |
+| Spacing | `--wp--preset--spacing--{slug}` | `--wp--preset--spacing--m` |
+| Gradient | `--wp--preset--gradient--{slug}` | `--wp--preset--gradient--brand-gradient` |

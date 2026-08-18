@@ -1,0 +1,111 @@
+---
+title: "Custom Block Development: Extend the WordPress Editor"
+sidebarTitle: "Blocks Overview"
+description: "Build custom Gutenberg blocks using block.json, PHP render callbacks, and JavaScript edit/save functions to create reusable content components."
+---
+
+The block editor — introduced in WordPress 5.0 and often called Gutenberg — replaces the classic TinyMCE editor with a component-driven interface where every piece of content is a discrete, configurable block. As a developer, you can ship your own blocks inside a plugin: each block defines its editing UI in JavaScript, its front-end output either in JavaScript (static blocks) or PHP (dynamic blocks), and its metadata in a `block.json` file that WordPress reads at registration time.
+
+## Two Approaches to Block Output
+
+<Tabs>
+  <Tab title="Static Blocks">
+    Static blocks produce their HTML entirely in JavaScript. The `save` function serializes the block's output directly into the post's stored markup. Because the HTML is stored verbatim in the database, you must provide a **deprecation** record any time the `save` output changes so older content can still be parsed.
+
+    ```js
+    // edit.js — rendered only in the editor
+    import { useBlockProps } from '@wordpress/block-editor';
+
+    export function Edit( { attributes, setAttributes } ) {
+        return (
+            <p { ...useBlockProps() }>
+                { attributes.message || 'Hello, World!' }
+            </p>
+        );
+    }
+
+    // save.js — serialized into post_content
+    export function Save( { attributes } ) {
+        return (
+            <p { ...useBlockProps.save() }>
+                { attributes.message }
+            </p>
+        );
+    }
+    ```
+  </Tab>
+  <Tab title="Dynamic Blocks">
+    Dynamic blocks render their HTML on every front-end request via a PHP `render_callback` (or a `render.php` file referenced from `block.json`). The `save` function returns `null` — nothing is stored in the post body except the block comment delimiter and its serialized attributes.
+
+    This approach is ideal whenever the output depends on live data: post queries, user state, or anything that changes independently of the post.
+
+    ```php
+    // render.php — receives $attributes, $content, $block
+    $items = get_posts( [
+        'numberposts' => (int) ( $attributes['postsToShow'] ?? 5 ),
+        'post_status' => 'publish',
+    ] );
+
+    echo '<ul ' . get_block_wrapper_attributes() . '>';
+    foreach ( $items as $item ) {
+        echo '<li><a href="' . esc_url( get_permalink( $item ) ) . '">'
+            . esc_html( $item->post_title ) . '</a></li>';
+    }
+    echo '</ul>';
+    ```
+  </Tab>
+</Tabs>
+
+## Required Files for a Custom Block
+
+Every custom block needs at minimum three files: a metadata manifest (`block.json`), a PHP registration file, and a JavaScript source file containing the `edit` function (and `save` for static blocks).
+
+```
+my-plugin/
+├── my-plugin.php           # Plugin header + register_block_type() call
+└── blocks/
+    └── my-block/
+        ├── block.json      # Block metadata: name, attributes, supports, scripts
+        ├── index.js        # Compiled editor script (edit + save)
+        ├── index.asset.php # Auto-generated dependency manifest (wp-scripts)
+        ├── editor.css      # Editor-only styles (optional)
+        ├── style.css       # Shared front-end + editor styles (optional)
+        └── render.php      # PHP render callback for dynamic blocks (optional)
+```
+
+<Note>
+  The `index.asset.php` file is generated automatically when you build with `@wordpress/scripts` (`npx wp-scripts build`). It lists exact `wp-*` package dependencies and a version hash so WordPress can manage script loading order correctly. Never edit it by hand.
+</Note>
+
+## How Core Blocks Are Organized
+
+WordPress ships over 90 built-in blocks, each living as a subdirectory under `wp-includes/blocks/`. Every directory follows the same pattern: a `block.json` metadata file and, for dynamic blocks, a `.php` render file with the same stem as the directory name. For example, `wp-includes/blocks/latest-posts/` contains `block.json` and is backed by `latest-posts.php`.
+
+Browsing these files is the fastest way to understand real-world attribute shapes, support flags, and render patterns — they cover every combination of static, dynamic, and interactivity-enabled blocks.
+
+```
+wp-includes/blocks/
+├── paragraph/
+│   └── block.json
+├── image/
+│   └── block.json
+├── latest-posts/
+│   ├── block.json
+│   └── latest-posts.php
+└── ...
+```
+
+<Note>
+  For a custom post type to support blocks, it must be registered with `'show_in_rest' => true`. Without REST API exposure, the block editor cannot read or write post content for that post type, and your blocks will not be available in the editor for it.
+</Note>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Registering Blocks" icon="code" href="/plugins/register-block-type">
+    Learn how to call `register_block_type()` and `register_block_type_from_metadata()`, structure a complete `block.json` file, and wire up a PHP render callback.
+  </Card>
+  <Card title="Block Attributes" icon="sliders" href="/plugins/block-attributes">
+    Define typed attributes in `block.json`, configure block supports for color, typography, and spacing, and register custom block styles with `register_block_style()`.
+  </Card>
+</CardGroup>

@@ -1,0 +1,225 @@
+---
+title: "register_block_type(): Register Custom WordPress Blocks"
+sidebarTitle: "Registering Blocks"
+description: "Use register_block_type() and register_block_type_from_metadata() to register custom blocks from block.json metadata in WordPress plugins."
+---
+
+Block registration tells WordPress that your block exists, maps its `block.json` metadata to a `WP_Block_Type` instance in the registry, enqueues the correct editor and front-end assets, and (for dynamic blocks) wires up the PHP render callback. Registration always happens on the `init` action — never earlier — so that the block registry is ready and all script handles have been set up.
+
+## Two Usage Patterns
+
+`register_block_type()` accepts two different first arguments, covering the two most common workflows:
+
+<Tabs>
+  <Tab title="Path to block.json directory (recommended)">
+    Pass an absolute path to the folder containing your `block.json` file. WordPress automatically calls `register_block_type_from_metadata()` internally, reads the JSON, registers all listed scripts and styles with `wp_register_script()` / `wp_register_style()`, and returns a `WP_Block_Type` object.
+
+    ```php
+    add_action( 'init', 'myplugin_register_blocks' );
+
+    function myplugin_register_blocks() {
+        register_block_type( __DIR__ . '/blocks/my-block' );
+    }
+    ```
+
+    If you have multiple blocks in the same plugin, loop over the subdirectories:
+
+    ```php
+    add_action( 'init', 'myplugin_register_blocks' );
+
+    function myplugin_register_blocks() {
+        $block_dirs = glob( __DIR__ . '/blocks/*', GLOB_ONLYDIR );
+        foreach ( $block_dirs as $dir ) {
+            register_block_type( $dir );
+        }
+    }
+    ```
+  </Tab>
+  <Tab title="Block name string with $args array">
+    Pass the fully-qualified block name (`namespace/block`) as the first argument and supply registration arguments as an associative array. This pattern is useful when you need to register a block entirely from PHP without a `block.json` file, or when you want to override specific metadata fields at runtime.
+
+    ```php
+    add_action( 'init', 'myplugin_register_block_programmatically' );
+
+    function myplugin_register_block_programmatically() {
+        register_block_type(
+            'my-plugin/my-block',
+            [
+                'api_version'     => 2,
+                'title'           => __( 'My Block', 'my-plugin' ),
+                'category'        => 'text',
+                'attributes'      => [
+                    'message' => [
+                        'type'    => 'string',
+                        'default' => '',
+                    ],
+                ],
+                'render_callback' => 'myplugin_render_my_block',
+                'editor_script'   => 'my-plugin-editor-script',
+                'style'           => 'my-plugin-block-style',
+            ]
+        );
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## block.json Reference
+
+The `block.json` file is the single source of truth for your block's metadata. WordPress reads it at registration time and maps each field to the corresponding `WP_Block_Type` property. Below is a fully annotated example covering all common fields:
+
+```json
+{
+    "$schema": "https://schemas.wp.org/trunk/block.json",
+
+    // Block API version. Use 3 for all new blocks (introduced in WP 6.3).
+    "apiVersion": 3,
+
+    // Fully-qualified block name: namespace/block-slug.
+    // The namespace must match your plugin or theme slug.
+    "name": "my-plugin/my-block",
+
+    // Human-readable label shown in the block inserter.
+    "title": "My Block",
+
+    // Inserter category: text | media | design | widgets | theme | embed.
+    "category": "text",
+
+    // Dashicons slug or SVG string used in the block inserter.
+    "icon": "smiley",
+
+    // Short description displayed in the block inserter tooltip.
+    "description": "A simple example block for demonstration purposes.",
+
+    // Translation text domain matching your plugin's load_plugin_textdomain() call.
+    "textdomain": "my-plugin",
+
+    // Optional: restrict insertion to specific parent block types.
+    "parent": [ "core/column" ],
+
+    // Block supports — see block-attributes for full reference.
+    "supports": {
+        "html":       false,
+        "anchor":     true,
+        "color": {
+            "background": true,
+            "text":       true,
+            "gradients":  true
+        },
+        "typography": {
+            "fontSize":   true,
+            "lineHeight": true
+        },
+        "spacing": {
+            "margin":  true,
+            "padding": true
+        }
+    },
+
+    // Typed attribute definitions — see block-attributes for source options.
+    "attributes": {
+        "message": {
+            "type":    "string",
+            "default": "Hello, World!"
+        },
+        "imageUrl": {
+            "type":      "string",
+            "source":    "attribute",
+            "selector":  "img",
+            "attribute": "src"
+        }
+    },
+
+    // Script run in the editor (edit + save functions).
+    "editorScript": "file:./index.js",
+
+    // Stylesheet applied only inside the editor.
+    "editorStyle": "file:./editor.css",
+
+    // Stylesheet applied on the front end and in the editor.
+    "style": "file:./style.css",
+
+    // Dynamic blocks: path to a PHP file instead of a save() function.
+    // $attributes, $content, and $block are available inside the file.
+    "render": "file:./render.php"
+}
+```
+
+<Note>
+  When an asset path starts with `file:`, WordPress resolves it relative to the `block.json` directory and automatically reads the sibling `.asset.php` dependency manifest generated by `@wordpress/scripts`. When you provide a plain string (e.g. `"wp-block-paragraph-editor"`), WordPress treats it as an already-registered script or style handle.
+</Note>
+
+## Dynamic Block: PHP Render Callback
+
+For blocks that use `"render": "file:./render.php"` in `block.json`, WordPress calls the file with three variables already in scope. You can also supply `render_callback` directly in the `$args` array:
+
+```php
+add_action( 'init', 'myplugin_register_dynamic_block' );
+
+function myplugin_register_dynamic_block() {
+    register_block_type(
+        __DIR__ . '/blocks/recent-posts',
+        [
+            'render_callback' => 'myplugin_render_recent_posts',
+        ]
+    );
+}
+
+/**
+ * Render callback for the my-plugin/recent-posts block.
+ *
+ * @param array    $attributes Block attributes from block.json definitions.
+ * @param string   $content    Inner block HTML (empty for leaf blocks).
+ * @param WP_Block $block      The current WP_Block instance.
+ * @return string  The block's front-end HTML output.
+ */
+function myplugin_render_recent_posts( array $attributes, string $content, WP_Block $block ): string {
+    $posts = get_posts( [
+        'numberposts' => absint( $attributes['postsToShow'] ?? 5 ),
+        'post_status' => 'publish',
+    ] );
+
+    if ( empty( $posts ) ) {
+        return '';
+    }
+
+    $html = '<ul ' . get_block_wrapper_attributes() . '>';
+    foreach ( $posts as $post ) {
+        $html .= '<li><a href="' . esc_url( get_permalink( $post ) ) . '">'
+              . esc_html( $post->post_title ) . '</a></li>';
+    }
+    $html .= '</ul>';
+
+    return $html;
+}
+```
+
+<Tip>
+  Always call `get_block_wrapper_attributes()` on the outermost wrapper element. It merges any `className`, `style`, and other attributes the editor may inject (such as custom CSS classes and color support styles) into your output automatically.
+</Tip>
+
+## Unregistering a Block
+
+To remove a block from the registry — for example, to prevent a core block from being used on your site — call `unregister_block_type()` on `init` with a priority higher than 10 so that the block has already been registered:
+
+```php
+add_action( 'init', 'myplugin_unregister_blocks', 20 );
+
+function myplugin_unregister_blocks() {
+    unregister_block_type( 'core/verse' );
+}
+```
+
+## Checking Whether a Block Is Registered
+
+Use `WP_Block_Type_Registry::get_instance()->is_registered()` to guard conditional logic:
+
+```php
+$registry = WP_Block_Type_Registry::get_instance();
+
+if ( $registry->is_registered( 'my-plugin/my-block' ) ) {
+    // Safe to call unregister_block_type() or inspect the WP_Block_Type object.
+    $block_type = $registry->get_registered( 'my-plugin/my-block' );
+    // $block_type->supports, $block_type->attributes, etc.
+}
+```

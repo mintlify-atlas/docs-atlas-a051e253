@@ -1,0 +1,159 @@
+---
+title: "The WordPress Loop: Rendering Posts in Templates"
+sidebarTitle: "The Loop"
+description: "Master the WordPress Loop: how have_posts() and the_post() iterate over query results, which template tags to use, and how to build custom loops with WP_Query."
+---
+
+The Loop is the PHP control structure that every WordPress theme uses to render posts. When WordPress handles a request, it runs the main query and stores the results in the global `$wp_query` object. The Loop then iterates over those results — calling `have_posts()` to check whether posts remain and `the_post()` to advance the pointer and populate global post data — so that template tags like `the_title()` and `the_content()` automatically output the correct values for each post.
+
+## Basic Loop
+
+The simplest Loop reads from the main query that WordPress already ran for the current URL. No additional configuration is needed.
+
+```php
+<?php
+if ( have_posts() ) :
+    while ( have_posts() ) :
+        the_post();
+        ?>
+        <article id="post-<?php the_ID(); ?>">
+            <h2>
+                <a href="<?php the_permalink(); ?>">
+                    <?php the_title(); ?>
+                </a>
+            </h2>
+
+            <p class="meta">
+                By <?php the_author(); ?> on <?php the_date( 'F j, Y' ); ?>
+            </p>
+
+            <div class="entry-content">
+                <?php the_content( 'Read more&hellip;' ); ?>
+            </div>
+        </article>
+        <?php
+    endwhile;
+
+    the_posts_pagination();
+
+else :
+    echo '<p>No posts found.</p>';
+endif;
+```
+
+The `have_posts()` function (defined in `wp-includes/query.php`) delegates to `$wp_query->have_posts()`, and `the_post()` calls `$wp_query->the_post()` which sets up the global `$post` variable and calls `setup_postdata()`.
+
+---
+
+## Template Tags Inside the Loop
+
+These functions pull data from the current post that `the_post()` set up. They must be called inside an active Loop or after `setup_postdata( $post )`.
+
+| Template Tag | Output | Notes |
+|---|---|---|
+| `the_title()` | Post title, escaped | Pass `$before`, `$after`, and `$display` args |
+| `the_content( $more_text )` | Full post body | Applies all `the_content` filters including blocks and shortcodes |
+| `the_excerpt()` | Short summary | Uses hand-written excerpt or auto-generated trim |
+| `the_permalink()` | `<a href>` target URL | Call `get_permalink()` if you need the raw string |
+| `the_author()` | Display name of post author | Use inside the Loop; wraps `get_the_author()` |
+| `the_date( $format )` | Publication date | Only prints once per unique date by default — use `get_the_date()` for unconditional output |
+| `the_ID()` | Numeric post ID | Echoes the ID; use `get_the_ID()` to return it |
+
+```php
+<?php
+// Using the_excerpt() instead of the_content() for archive pages.
+while ( have_posts() ) :
+    the_post();
+    ?>
+    <article>
+        <h2><a href="<?php the_permalink(); ?>"><?php the_title(); ?></a></h2>
+        <?php the_excerpt(); ?>
+    </article>
+    <?php
+endwhile;
+```
+
+---
+
+## Custom Query Loop with `WP_Query`
+
+When you need posts that differ from the main query — a sidebar of related posts, a featured section, or posts from a specific taxonomy term — instantiate `WP_Query` directly.
+
+```php
+// WP_Query is defined in wp-includes/class-wp-query.php
+$query = new WP_Query( $args );
+```
+
+```php
+<?php
+$featured_query = new WP_Query( [
+    'post_type'      => 'post',
+    'posts_per_page' => 3,
+    'tax_query'      => [
+        [
+            'taxonomy' => 'category',
+            'field'    => 'slug',
+            'terms'    => 'featured',
+        ],
+    ],
+] );
+
+if ( $featured_query->have_posts() ) :
+    while ( $featured_query->have_posts() ) :
+        $featured_query->the_post();
+        ?>
+        <div class="featured-card">
+            <a href="<?php the_permalink(); ?>"><?php the_title( '<h3>', '</h3>' ); ?></a>
+            <?php the_excerpt(); ?>
+        </div>
+        <?php
+    endwhile;
+
+    wp_reset_postdata(); // Always reset after a custom query.
+endif;
+```
+
+<Note>
+  Always call `wp_reset_postdata()` (defined in `wp-includes/query.php`) after
+  a custom `WP_Query` loop. It restores the global `$post` variable to the main
+  query's current post, preventing template tags lower on the page from outputting
+  data from your custom query instead of the page's actual post.
+</Note>
+
+---
+
+## Multiple Loops on One Page
+
+You can run as many independent `WP_Query` loops as you need on a single template. Each instance maintains its own internal post pointer.
+
+```php
+<?php
+// Recent news sidebar alongside the main Loop.
+$news = new WP_Query( [
+    'post_type'      => 'post',
+    'category_name'  => 'news',
+    'posts_per_page' => 5,
+] );
+
+if ( $news->have_posts() ) : ?>
+    <aside class="news-sidebar">
+        <h3>Latest News</h3>
+        <ul>
+        <?php while ( $news->have_posts() ) : $news->the_post(); ?>
+            <li><a href="<?php the_permalink(); ?>"><?php the_title(); ?></a></li>
+        <?php endwhile; ?>
+        </ul>
+    </aside>
+<?php
+    wp_reset_postdata();
+endif;
+```
+
+---
+
+## Further Reading
+
+<Card title="WP_Query Reference" icon="database" href="/plugins/wp-query">
+  Full parameter reference for `WP_Query`, including date queries, meta queries,
+  orderby options, pagination, and custom field filtering.
+</Card>

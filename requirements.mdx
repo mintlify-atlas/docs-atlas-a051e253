@@ -1,0 +1,150 @@
+---
+title: "WordPress Server Requirements and Recommendations"
+sidebarTitle: "Requirements"
+description: "WordPress requires PHP 7.4+ and MySQL 5.5.5+. PHP 8.3 and MySQL 8.0 are recommended for best performance and security."
+---
+
+WordPress is designed to run on widely available web hosting stacks. The minimum requirements keep the barrier to entry low, while the recommended stack ensures you get the best performance, security, and compatibility with modern plugins and themes.
+
+## Minimum Requirements
+
+| Component | Minimum Version |
+|-----------|----------------|
+| PHP | 7.4 |
+| MySQL | 5.5.5 |
+| MariaDB | 10.4 (as MySQL alternative) |
+
+## Recommended Stack
+
+| Component | Recommended Version |
+|-----------|-------------------|
+| PHP | 8.3 or greater |
+| MySQL | 8.0 or greater |
+| MariaDB | 10.11 or greater |
+| Web Server | Apache with `mod_rewrite` or Nginx |
+| HTTPS | TLS 1.2+ with a valid certificate |
+
+<Note>
+  PHP 8.x delivers significant performance improvements over 7.x through the JIT compiler and improved type handling. Most major plugins support PHP 8.3.
+</Note>
+
+## Web Server Configuration
+
+### Apache
+
+WordPress requires the `mod_rewrite` Apache module to use pretty permalinks (e.g., `/blog/my-post/` instead of `/?p=123`). A typical `.htaccess` file for WordPress looks like this:
+
+```apache .htaccess
+# BEGIN WordPress
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteBase /
+RewriteRule ^index\.php$ - [L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule . /index.php [L]
+</IfModule>
+# END WordPress
+```
+
+WordPress writes and maintains this file automatically. Enable `mod_rewrite` in Apache:
+
+```bash
+a2enmod rewrite
+systemctl restart apache2
+```
+
+### Nginx
+
+Nginx does not use `.htaccess`. Add the WordPress rewrite block to your server block configuration:
+
+```nginx nginx.conf
+server {
+    listen 80;
+    server_name example.com;
+    root /var/www/html;
+    index index.php;
+
+    location / {
+        try_files $uri $uri/ /index.php?$args;
+    }
+
+    location ~ \.php$ {
+        fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+        fastcgi_index index.php;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+    }
+}
+```
+
+## PHP Extensions
+
+WordPress uses several PHP extensions. Most are bundled with standard PHP distributions:
+
+| Extension | Purpose |
+|-----------|---------|
+| `mysqli` or `mysqlnd` | Database connectivity |
+| `curl` | HTTP requests (plugin/theme updates) |
+| `gd` or `imagick` | Image resizing and manipulation |
+| `mbstring` | Multibyte string handling |
+| `openssl` | SSL/TLS for secure connections |
+| `xml` | XML parsing (feeds, import/export) |
+| `zip` | Plugin and theme installation |
+| `intl` | Internationalization support |
+
+<Tip>
+  Run `php -m` to list loaded PHP extensions on your server. Missing extensions usually produce descriptive notices during the WordPress installer.
+</Tip>
+
+## Local Development Environments
+
+For local development, several tools provide a pre-configured WordPress stack:
+
+<CardGroup cols={2}>
+  <Card title="Local by Flywheel" icon="laptop-code" href="https://localwp.com">
+    One-click WordPress environments with SSL, custom domains, and live links.
+  </Card>
+  <Card title="XAMPP" icon="server" href="https://apachefriends.org">
+    Cross-platform Apache + MySQL + PHP stack. Add WordPress manually.
+  </Card>
+  <Card title="Docker" icon="docker" href="https://hub.docker.com/_/wordpress">
+    Official WordPress Docker image with MySQL and configurable PHP versions.
+  </Card>
+  <Card title="WAMP / MAMP" icon="display" href="https://www.wampserver.com">
+    Windows/Mac local server environments for running Apache, MySQL, and PHP.
+  </Card>
+</CardGroup>
+
+### Docker Compose Example
+
+```yaml docker-compose.yml
+version: '3.8'
+services:
+  wordpress:
+    image: wordpress:php8.3-apache
+    ports:
+      - "8080:80"
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wpuser
+      WORDPRESS_DB_PASSWORD: wppassword
+      WORDPRESS_DB_NAME: wordpress
+    volumes:
+      - ./wp-content:/var/www/html/wp-content
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: wordpress
+      MYSQL_USER: wpuser
+      MYSQL_PASSWORD: wppassword
+      MYSQL_ROOT_PASSWORD: rootpassword
+    volumes:
+      - db_data:/var/lib/mysql
+volumes:
+  db_data:
+```
+
+<Tip>
+  Enable `WP_DEBUG` in `wp-config.php` on local environments to surface PHP notices and warnings during development. See the [Constants reference](/configuration/constants) for the full debug configuration.
+</Tip>

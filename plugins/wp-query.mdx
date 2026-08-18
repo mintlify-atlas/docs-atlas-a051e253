@@ -1,0 +1,237 @@
+---
+title: "WP_Query: Fetch and Filter WordPress Content"
+sidebarTitle: "WP_Query"
+description: "Use WP_Query to query posts by post_type, tax_query, meta_query, and ordering parameters. Build flexible content loops with full control."
+---
+
+`WP_Query` is the primary class WordPress uses to query the database for posts, pages, and any custom post type. You instantiate it with an arguments array, iterate over the results using `have_posts()` and `the_post()`, then call `wp_reset_postdata()` to restore the global `$post` object when you are finished. Understanding `WP_Query` is fundamental to building plugins and themes that display content in non-default ways.
+
+## Basic Loop
+
+Construct a new `WP_Query` instance with an arguments array, loop through results with `have_posts()` and `the_post()`, then always call `wp_reset_postdata()` to restore the global `$post` variable to the main query's current post.
+
+```php
+<?php
+$args = array(
+    'post_type'      => 'post',
+    'posts_per_page' => 5,
+    'orderby'        => 'date',
+    'order'          => 'DESC',
+);
+
+$query = new WP_Query( $args );
+
+if ( $query->have_posts() ) {
+    while ( $query->have_posts() ) {
+        $query->the_post();
+        // Template tags such as the_title() and the_content()
+        // now refer to the current post in this custom query.
+        echo '<h2>' . get_the_title() . '</h2>';
+        echo '<p>' . get_the_excerpt() . '</p>';
+    }
+} else {
+    echo '<p>No posts found.</p>';
+}
+
+wp_reset_postdata();
+```
+
+<Warning>
+Always call `wp_reset_postdata()` after a custom `WP_Query` loop. Omitting it leaves the global `$post` pointing at the last post in your custom query, breaking template tags like `the_title()` and `comments_open()` for any code that runs afterward — including sidebar widgets and footer hooks.
+</Warning>
+
+## Query Parameters
+
+### Core Post Parameters
+
+<ParamField body="post_type" type="string|array" default="post">
+  The post type slug(s) to query. Use `'any'` to query all non-excluded post types, or pass an array such as `array( 'post', 'book' )` for multiple types.
+</ParamField>
+
+<ParamField body="post_status" type="string|array" default="publish">
+  Filter by post status. Common values: `'publish'`, `'draft'`, `'pending'`, `'private'`, `'trash'`. Pass an array to include multiple statuses.
+</ParamField>
+
+<ParamField body="posts_per_page" type="int" default="get_option('posts_per_page')">
+  Number of posts to return. Use `-1` to return all matching posts (use with care on large datasets).
+</ParamField>
+
+<ParamField body="paged" type="int" default="1">
+  The page number when paginating results. Use `get_query_var('paged')` to detect the current page in archive templates.
+</ParamField>
+
+<ParamField body="orderby" type="string" default="date">
+  Field to order results by. Common values: `'date'`, `'title'`, `'menu_order'`, `'rand'`, `'modified'`, `'comment_count'`, `'meta_value'`, `'meta_value_num'`.
+</ParamField>
+
+<ParamField body="order" type="string" default="DESC">
+  Sort direction. Either `'ASC'` (ascending) or `'DESC'` (descending).
+</ParamField>
+
+### Author Parameters
+
+<ParamField body="author" type="int|string">
+  Filter by author ID. Use a negative value to exclude an author. Pass a comma-separated string of IDs to match multiple authors.
+</ParamField>
+
+### Category and Tag Parameters
+
+<ParamField body="cat" type="int">
+  Filter by category ID. Positive value includes the category; negative value excludes it.
+</ParamField>
+
+<ParamField body="category_name" type="string">
+  Filter by category slug. Multiple slugs can be passed as a comma-separated string to require all of them.
+</ParamField>
+
+<ParamField body="tag" type="string">
+  Filter by tag slug. Pass a comma-separated list to match posts with any of the tags, or a `+`-separated list to require all.
+</ParamField>
+
+<ParamField body="tag_id" type="int">
+  Filter by a single tag term ID.
+</ParamField>
+
+### Search
+
+<ParamField body="s" type="string">
+  Keyword search string. WordPress searches post titles and content. Leading/trailing whitespace is stripped automatically.
+</ParamField>
+
+### Meta Parameters
+
+<ParamField body="meta_key" type="string">
+  Filter by a specific custom field key. Often used together with `meta_value` or `orderby => 'meta_value'`.
+</ParamField>
+
+<ParamField body="meta_value" type="string">
+  Filter by a specific custom field value. String comparison — use `meta_value_num` for numeric comparisons.
+</ParamField>
+
+<ParamField body="meta_query" type="array">
+  Complex custom field queries. Each inner array specifies a `key`, `value`, `compare`, and `type`. Multiple clauses are joined with a top-level `'relation'` key of `'AND'` or `'OR'`.
+</ParamField>
+
+### Taxonomy Parameters
+
+<ParamField body="tax_query" type="array">
+  Complex taxonomy queries. Each clause requires `taxonomy`, `field` (`'term_id'`, `'slug'`, or `'name'`), and `terms`. Multiple clauses are combined using a `'relation'` key.
+</ParamField>
+
+### Date Parameters
+
+<ParamField body="date_query" type="array">
+  Filter posts by date. Inner arrays accept `year`, `month`, `day`, `hour`, `minute`, `second`, `after`, and `before` keys. Supports `'relation'` for multiple clauses.
+</ParamField>
+
+## Tax Query Example
+
+Use `tax_query` to filter across multiple taxonomies or apply complex logic within a single taxonomy:
+
+```php
+<?php
+$args = array(
+    'post_type'  => 'book',
+    'tax_query'  => array(
+        'relation' => 'AND',
+        array(
+            'taxonomy' => 'genre',
+            'field'    => 'slug',
+            'terms'    => array( 'fiction', 'thriller' ),
+            'operator' => 'IN',
+        ),
+        array(
+            'taxonomy' => 'book_tag',
+            'field'    => 'slug',
+            'terms'    => 'bestseller',
+            'operator' => 'IN',
+        ),
+    ),
+);
+
+$query = new WP_Query( $args );
+```
+
+## Meta Query Example
+
+Use `meta_query` to filter posts by one or more custom field values:
+
+```php
+<?php
+$args = array(
+    'post_type'  => 'property',
+    'meta_query' => array(
+        'relation' => 'AND',
+        array(
+            'key'     => '_price',
+            'value'   => 500000,
+            'compare' => '<=',
+            'type'    => 'NUMERIC',
+        ),
+        array(
+            'key'     => '_bedrooms',
+            'value'   => 3,
+            'compare' => '>=',
+            'type'    => 'NUMERIC',
+        ),
+    ),
+);
+
+$query = new WP_Query( $args );
+
+if ( $query->have_posts() ) {
+    while ( $query->have_posts() ) {
+        $query->the_post();
+        echo '<h2>' . get_the_title() . '</h2>';
+        echo '<p>Price: ' . get_post_meta( get_the_ID(), '_price', true ) . '</p>';
+    }
+}
+
+wp_reset_postdata();
+```
+
+## Date Query Example
+
+Retrieve posts published within a specific date range:
+
+```php
+<?php
+$args = array(
+    'post_type'  => 'post',
+    'date_query' => array(
+        array(
+            'after'     => 'January 1st, 2024',
+            'before'    => 'December 31st, 2024',
+            'inclusive' => true,
+        ),
+    ),
+    'orderby'        => 'date',
+    'order'          => 'ASC',
+    'posts_per_page' => 20,
+);
+
+$query = new WP_Query( $args );
+```
+
+## get_posts() — A Simpler Alternative
+
+For straightforward lookups where you do not need a full template loop, `get_posts()` is a convenient wrapper around `WP_Query`. It returns a flat array of `WP_Post` objects and accepts most of the same arguments.
+
+```php
+<?php
+$posts = get_posts( array(
+    'post_type'      => 'event',
+    'posts_per_page' => 10,
+    'orderby'        => 'meta_value',
+    'meta_key'       => '_event_date',
+    'order'          => 'ASC',
+) );
+
+foreach ( $posts as $post ) {
+    echo '<h3>' . esc_html( $post->post_title ) . '</h3>';
+}
+```
+
+<Tip>
+Key differences between `get_posts()` and `new WP_Query()`: `get_posts()` sets `suppress_filters` to `true` by default (so `pre_get_posts` filters are ignored), does not set up the global loop variables, and returns an array rather than an object. For anything that needs pagination or template tags (`the_title()`, `the_content()`), use `WP_Query` directly.
+</Tip>

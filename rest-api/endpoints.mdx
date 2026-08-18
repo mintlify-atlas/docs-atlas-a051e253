@@ -1,0 +1,295 @@
+---
+title: "WordPress REST API Built-in Endpoints Reference"
+sidebarTitle: "Endpoints"
+description: "Reference for WordPress core REST endpoints covering posts, pages, media, users, taxonomies, settings, and search under the wp/v2 namespace."
+---
+
+WordPress ships with a comprehensive set of REST API endpoints covering every major content type and configuration area. All built-in routes live under the `wp/v2` namespace and are registered during the `rest_api_init` action via dedicated controller classes. Each controller extends `WP_REST_Controller` and follows a consistent resource pattern: a collection route for listing and creating, an item route for reading, updating, and deleting individual records. The sections below document every built-in route group with its HTTP methods and the most-useful query parameters.
+
+<Note>
+Append `?_fields=id,slug,title` to any request to limit response fields to only what you need. The `X-WP-Total` and `X-WP-TotalPages` response headers tell you the full count and total pages for any collection request, enabling straightforward pagination.
+</Note>
+
+## Posts
+
+Posts are registered to `wp/v2` with the `posts` rest_base by `WP_REST_Posts_Controller`. The same controller handles all post types that have `show_in_rest => true`.
+
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/wp/v2/posts` | List published posts. Supports `per_page`, `page`, `search`, `author`, `categories`, `tags`, `status`, `orderby`, `order`, `before`, `after`, `offset`. |
+| `POST` | `/wp/v2/posts` | Create a new post. Requires authentication with `edit_posts` capability. |
+| `GET` | `/wp/v2/posts/{id}` | Retrieve a single post by ID. |
+| `PUT` / `PATCH` | `/wp/v2/posts/{id}` | Update a post. Accepts any field returned in a GET response. |
+| `DELETE` | `/wp/v2/posts/{id}` | Trash (or permanently delete) a post. Add `?force=true` to bypass the trash. |
+
+The routes are registered in `WP_REST_Posts_Controller::register_routes()`:
+
+```php
+// From wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php
+public function register_routes() {
+    register_rest_route(
+        $this->namespace,
+        '/' . $this->rest_base,
+        array(
+            array(
+                'methods'             => WP_REST_Server::READABLE,   // GET
+                'callback'            => array( $this, 'get_items' ),
+                'permission_callback' => array( $this, 'get_items_permissions_check' ),
+                'args'                => $this->get_collection_params(),
+            ),
+            array(
+                'methods'             => WP_REST_Server::CREATABLE,  // POST
+                'callback'            => array( $this, 'create_item' ),
+                'permission_callback' => array( $this, 'create_item_permissions_check' ),
+                'args'                => $this->get_endpoint_args_for_item_schema( WP_REST_Server::CREATABLE ),
+            ),
+        )
+    );
+
+    register_rest_route(
+        $this->namespace,
+        '/' . $this->rest_base . '/(?P<id>[\d]+)',
+        array(
+            array(
+                'methods'             => WP_REST_Server::READABLE,   // GET
+                'callback'            => array( $this, 'get_item' ),
+                'permission_callback' => array( $this, 'get_item_permissions_check' ),
+            ),
+            array(
+                'methods'             => WP_REST_Server::EDITABLE,   // POST, PUT, PATCH
+                'callback'            => array( $this, 'update_item' ),
+                'permission_callback' => array( $this, 'update_item_permissions_check' ),
+                'args'                => $this->get_endpoint_args_for_item_schema( WP_REST_Server::EDITABLE ),
+            ),
+            array(
+                'methods'             => WP_REST_Server::DELETABLE,  // DELETE
+                'callback'            => array( $this, 'delete_item' ),
+                'permission_callback' => array( $this, 'delete_item_permissions_check' ),
+            ),
+        )
+    );
+}
+```
+
+### Listing Posts with Query Parameters
+
+```bash
+# Get the second page of 5 posts in the "News" category (ID 3), ordered by title
+curl "https://example.com/wp-json/wp/v2/posts?per_page=5&page=2&categories=3&orderby=title&order=asc"
+
+# Full-text search across post titles and content
+curl "https://example.com/wp-json/wp/v2/posts?search=wordpress+rest+api"
+
+# Return only id, slug, and title fields for performance
+curl "https://example.com/wp-json/wp/v2/posts?per_page=10&_fields=id,slug,title"
+```
+
+## Pages
+
+Pages use the same `WP_REST_Posts_Controller` as posts, but are registered on the `pages` rest_base. The route structure is identical.
+
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/wp/v2/pages` | List pages. Supports `parent`, `menu_order`, `per_page`, `page`, `search`, `orderby`. |
+| `POST` | `/wp/v2/pages` | Create a page. |
+| `GET` | `/wp/v2/pages/{id}` | Retrieve a single page. |
+| `PUT` / `PATCH` | `/wp/v2/pages/{id}` | Update a page. |
+| `DELETE` | `/wp/v2/pages/{id}` | Delete a page. |
+
+## Media
+
+Media attachments are managed by `WP_REST_Attachments_Controller`.
+
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/wp/v2/media` | List media items. Supports `media_type` (`image`, `video`, `audio`, `application`), `mime_type`, `per_page`, `search`. |
+| `POST` | `/wp/v2/media` | Upload a new media file. Set `Content-Type` to the file's MIME type and `Content-Disposition: attachment; filename="file.jpg"` in the request headers. |
+| `GET` | `/wp/v2/media/{id}` | Retrieve a single attachment including all image sizes. |
+| `PUT` / `PATCH` | `/wp/v2/media/{id}` | Update attachment metadata (title, caption, alt text, description). |
+| `DELETE` | `/wp/v2/media/{id}` | Delete media. Add `?force=true` to bypass trash. |
+
+```bash
+# Upload an image
+curl https://example.com/wp-json/wp/v2/media \
+     -u "admin:AppPasswordHere" \
+     -H "Content-Type: image/jpeg" \
+     -H "Content-Disposition: attachment; filename=\"photo.jpg\"" \
+     --data-binary @/path/to/photo.jpg
+```
+
+## Users
+
+Users are managed by `WP_REST_Users_Controller`, registered to the `users` rest_base:
+
+```php
+// From wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php
+public function __construct() {
+    $this->namespace = 'wp/v2';
+    $this->rest_base = 'users';
+}
+```
+
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/wp/v2/users` | List users. Requires authentication to see non-published-author users. |
+| `POST` | `/wp/v2/users` | Create a user. Requires `create_users` capability. |
+| `GET` | `/wp/v2/users/{id}` | Retrieve a single user by ID. |
+| `PUT` / `PATCH` | `/wp/v2/users/{id}` | Update a user's profile fields. |
+| `DELETE` | `/wp/v2/users/{id}` | Delete a user. Requires `reassign` parameter (another user's ID to receive their content). |
+| `GET` | `/wp/v2/users/me` | Retrieve the currently authenticated user. Returns a 401 if not authenticated. |
+| `PUT` / `PATCH` | `/wp/v2/users/me` | Update the currently authenticated user. |
+
+```bash
+# Get the currently authenticated user
+curl https://example.com/wp-json/wp/v2/users/me \
+     -u "admin:AppPasswordHere"
+
+# List all users (requires authentication for full details)
+curl https://example.com/wp-json/wp/v2/users \
+     -u "admin:AppPasswordHere"
+```
+
+## Taxonomies and Terms
+
+<Tabs>
+  <Tab title="Categories">
+
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/wp/v2/categories` | List categories. Supports `parent`, `hide_empty`, `per_page`, `search`, `orderby`. |
+| `POST` | `/wp/v2/categories` | Create a category. |
+| `GET` | `/wp/v2/categories/{id}` | Retrieve a single category. |
+| `PUT` / `PATCH` | `/wp/v2/categories/{id}` | Update a category. |
+| `DELETE` | `/wp/v2/categories/{id}` | Delete a category. |
+
+  </Tab>
+  <Tab title="Tags">
+
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/wp/v2/tags` | List tags. Supports `hide_empty`, `per_page`, `search`, `orderby`. |
+| `POST` | `/wp/v2/tags` | Create a tag. |
+| `GET` | `/wp/v2/tags/{id}` | Retrieve a single tag. |
+| `PUT` / `PATCH` | `/wp/v2/tags/{id}` | Update a tag. |
+| `DELETE` | `/wp/v2/tags/{id}` | Delete a tag. |
+
+  </Tab>
+  <Tab title="Taxonomies">
+
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/wp/v2/taxonomies` | List all registered public taxonomies. |
+| `GET` | `/wp/v2/taxonomies/{taxonomy}` | Retrieve a specific taxonomy schema (e.g., `category`, `post_tag`). |
+
+  </Tab>
+</Tabs>
+
+## Other Built-in Endpoints
+
+<Accordion title="Post Types — /wp/v2/types">
+
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/wp/v2/types` | List all registered post types with `show_in_rest => true`. |
+| `GET` | `/wp/v2/types/{type}` | Retrieve schema and capabilities for a specific post type. |
+
+```bash
+curl https://example.com/wp-json/wp/v2/types
+```
+
+</Accordion>
+
+<Accordion title="Post Statuses — /wp/v2/statuses">
+
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/wp/v2/statuses` | List post statuses visible to the current user. |
+| `GET` | `/wp/v2/statuses/{status}` | Retrieve a single status (e.g., `publish`, `draft`, `pending`). |
+
+</Accordion>
+
+<Accordion title="Comments — /wp/v2/comments">
+
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/wp/v2/comments` | List comments. Supports `post`, `status`, `type`, `per_page`, `page`, `search`. |
+| `POST` | `/wp/v2/comments` | Create a comment. |
+| `GET` | `/wp/v2/comments/{id}` | Retrieve a single comment. |
+| `PUT` / `PATCH` | `/wp/v2/comments/{id}` | Update a comment. |
+| `DELETE` | `/wp/v2/comments/{id}` | Delete a comment. |
+
+</Accordion>
+
+<Accordion title="Site Settings — /wp/v2/settings">
+
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/wp/v2/settings` | Retrieve site settings (title, description, timezone, date format, etc.). Requires `manage_options` capability. |
+| `PUT` / `PATCH` | `/wp/v2/settings` | Update one or more settings. |
+
+```bash
+# Retrieve site settings (requires authentication)
+curl https://example.com/wp-json/wp/v2/settings \
+     -u "admin:AppPasswordHere"
+```
+
+</Accordion>
+
+<Accordion title="Full-text Search — /wp/v2/search">
+
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/wp/v2/search` | Search across posts, pages, and other registered searchable content. Supports `search`, `type` (`post`, `term`, `post-format`), `subtype`, `per_page`. |
+
+```bash
+# Search across all content types
+curl "https://example.com/wp-json/wp/v2/search?search=hello+world&per_page=10"
+
+# Search only within pages
+curl "https://example.com/wp-json/wp/v2/search?search=about&type=post&subtype=page"
+```
+
+</Accordion>
+
+## Complete Example: Paginated Post Listing
+
+The following example fetches two pages of results from the posts endpoint, reads pagination headers, and iterates until all posts are retrieved:
+
+```bash
+# Page 1 — note the X-WP-Total and X-WP-TotalPages response headers
+curl -i "https://example.com/wp-json/wp/v2/posts?per_page=10&page=1&_fields=id,slug,title,date" \
+     | grep -E "X-WP-Total|X-WP-TotalPages|^\["
+```
+
+```javascript
+async function getAllPosts( siteUrl ) {
+    const perPage = 20;
+    let page     = 1;
+    let total    = Infinity;
+    const posts  = [];
+
+    while ( posts.length < total ) {
+        const url      = `${siteUrl}/wp-json/wp/v2/posts?per_page=${perPage}&page=${page}&_fields=id,slug,title`;
+        const response = await fetch( url );
+
+        if ( ! response.ok ) {
+            throw new Error( `REST error: ${response.status}` );
+        }
+
+        total = parseInt( response.headers.get( 'X-WP-Total' ), 10 );
+        const batch = await response.json();
+        posts.push( ...batch );
+        page++;
+
+        if ( batch.length < perPage ) {
+            break;
+        }
+    }
+
+    return posts;
+}
+
+getAllPosts( 'https://example.com' ).then( ( posts ) => {
+    console.log( `Fetched ${posts.length} posts` );
+} );
+```

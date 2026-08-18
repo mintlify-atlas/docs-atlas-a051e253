@@ -1,0 +1,286 @@
+---
+title: "Block Attributes, Supports, and Styles in WordPress"
+sidebarTitle: "Block Attributes"
+description: "Define typed block attributes in block.json, enable built-in UI controls with block supports for color and typography, and register custom block styles."
+---
+
+Block attributes are the typed data model for your block — they describe every piece of information that must persist between the editor and the front end. Block supports let you opt into WordPress's built-in UI controls (color pickers, typography panels, spacing controls) without writing the JavaScript yourself. Block styles give editors a one-click way to switch between pre-defined visual variants. Together, these three systems cover the majority of customization needs for any custom block.
+
+## Attributes
+
+### Defining Attributes in block.json
+
+Each attribute is an entry in the `"attributes"` object. Every attribute must declare a `type`. WordPress uses these definitions to validate and coerce values when a block is parsed from the stored post content.
+
+```json
+{
+    "attributes": {
+        "message": {
+            "type": "string",
+            "default": "Hello, World!"
+        },
+        "postsToShow": {
+            "type": "number",
+            "default": 5
+        },
+        "showDate": {
+            "type": "boolean",
+            "default": false
+        },
+        "items": {
+            "type": "array",
+            "default": []
+        },
+        "layout": {
+            "type": "object"
+        }
+    }
+}
+```
+
+### Attribute Sources
+
+A `source` tells WordPress how to read an attribute's value from the block's serialized HTML rather than from the block comment's JSON. Omitting `source` means the value is stored only in the block comment delimiter (the default for most custom attributes).
+
+<Accordion title="source: attribute — read an HTML attribute">
+  Reads the value of a specific HTML attribute from the element matched by `selector`.
+
+  ```json
+  "url": {
+      "type": "string",
+      "source": "attribute",
+      "selector": "img",
+      "attribute": "src",
+      "role": "content"
+  }
+  ```
+
+  From `core/image`: `url` is read from `<img src="...">`. The `"role": "content"` flag marks this attribute as part of the block's persistent content (required for block bindings).
+</Accordion>
+
+<Accordion title="source: rich-text — serialized rich text">
+  Used for editable rich-text content. The value is a serialized rich-text string tied to a specific DOM element.
+
+  ```json
+  "content": {
+      "type": "rich-text",
+      "source": "rich-text",
+      "selector": "p",
+      "role": "content"
+  }
+  ```
+
+  From `core/paragraph`: `content` is the full serialized rich text of the `<p>` element.
+</Accordion>
+
+<Accordion title="source: html — raw inner HTML">
+  Reads the raw inner HTML of the matched element as a plain string.
+
+  ```json
+  "code": {
+      "type": "string",
+      "source": "html",
+      "selector": "code"
+  }
+  ```
+</Accordion>
+
+<Accordion title="source: text — plain text content">
+  Reads the `textContent` of the matched element, stripping any HTML tags.
+
+  ```json
+  "label": {
+      "type": "string",
+      "source": "text",
+      "selector": ".wp-block-label"
+  }
+  ```
+</Accordion>
+
+<Accordion title="source: query — array of sub-attributes">
+  Returns an array by running a sub-schema against each element matched by `selector`. Used in `core/list` to extract individual list items.
+
+  ```json
+  "items": {
+      "type": "array",
+      "source": "query",
+      "selector": "li",
+      "query": {
+          "content": {
+              "type": "rich-text",
+              "source": "rich-text"
+          }
+      }
+  }
+  ```
+</Accordion>
+
+### Available Attribute Types
+
+| Type | Description |
+|---|---|
+| `string` | Plain text or rich-text value |
+| `number` | Integer or float |
+| `boolean` | `true` / `false` toggle |
+| `array` | JSON array; use `items` to type the members |
+| `object` | JSON object; use for freeform nested data |
+| `null` | Explicitly nullable value |
+
+---
+
+## Supports
+
+Block supports let you opt into WordPress's built-in block controls. When you declare a support, WordPress automatically adds the corresponding UI panel in the editor sidebar and, for most supports, serializes the chosen values back to the block wrapper element — no additional JavaScript required.
+
+```json
+{
+    "supports": {
+        "anchor":    true,
+        "align":     [ "wide", "full" ],
+        "className": true,
+        "html":      false,
+
+        "color": {
+            "background": true,
+            "text":       true,
+            "gradients":  true,
+            "link":       true
+        },
+
+        "typography": {
+            "fontSize":   true,
+            "lineHeight": true,
+            "textAlign":  true,
+            "__experimentalFontFamily":       true,
+            "__experimentalFontWeight":       true,
+            "__experimentalFontStyle":        true,
+            "__experimentalTextTransform":    true,
+            "__experimentalTextDecoration":   true,
+            "__experimentalLetterSpacing":    true
+        },
+
+        "spacing": {
+            "margin":   true,
+            "padding":  true,
+            "blockGap": true
+        }
+    }
+}
+```
+
+### Common Support Flags
+
+<Tabs>
+  <Tab title="color">
+    | Key | Type | Effect |
+    |---|---|---|
+    | `background` | `boolean` | Background color picker |
+    | `text` | `boolean` | Text color picker |
+    | `gradients` | `boolean` | Gradient picker for background |
+    | `link` | `boolean` | Link color picker |
+
+    When enabled, WordPress injects inline style attributes and CSS custom property variables onto the block wrapper automatically.
+  </Tab>
+  <Tab title="typography">
+    | Key | Type | Effect |
+    |---|---|---|
+    | `fontSize` | `boolean` | Font size control (theme.json presets or free-form) |
+    | `lineHeight` | `boolean` | Line height input |
+    | `textAlign` | `boolean` | Text alignment toolbar button |
+    | `__experimentalFontFamily` | `boolean` | Font family selector |
+    | `__experimentalFontWeight` | `boolean` | Font weight selector |
+    | `__experimentalFontStyle` | `boolean` | Italic toggle |
+    | `__experimentalTextTransform` | `boolean` | Uppercase / capitalize selector |
+    | `__experimentalTextDecoration` | `boolean` | Underline / strikethrough toggle |
+    | `__experimentalLetterSpacing` | `boolean` | Letter spacing input |
+  </Tab>
+  <Tab title="spacing">
+    | Key | Type | Effect |
+    |---|---|---|
+    | `margin` | `boolean \| string[]` | Margin control; restrict to sides with `["top","bottom"]` |
+    | `padding` | `boolean \| string[]` | Padding control; restrict to sides with `["horizontal","vertical"]` |
+    | `blockGap` | `boolean` | Gap between inner blocks (flex/grid layouts) |
+  </Tab>
+  <Tab title="layout & alignment">
+    | Key | Type | Effect |
+    |---|---|---|
+    | `align` | `boolean \| string[]` | Block alignment toolbar; restrict with `["wide","full"]` |
+    | `alignWide` | `boolean` | Wide and full-width support (legacy flag) |
+    | `anchor` | `boolean` | HTML anchor input in the advanced panel |
+    | `html` | `boolean` | Set `false` to prevent users from editing block HTML directly |
+    | `className` | `boolean` | Set `false` to hide the additional CSS class field |
+    | `reusable` | `boolean` | Set `false` to prevent saving the block as a reusable pattern |
+  </Tab>
+</Tabs>
+
+<Tip>
+  Use block supports instead of custom attributes whenever a built-in panel covers your need. Supports wire up the editor UI, serialize the chosen values, and apply them to the block wrapper automatically. Rolling your own color or typography attributes requires duplicating all of that logic in JavaScript.
+</Tip>
+
+---
+
+## Block Styles
+
+Block styles give editors a one-click way to switch the visual appearance of a block. Each style adds a CSS modifier class (`is-style-{name}`) to the block wrapper and appears as a selectable option in the block's "Styles" sidebar panel.
+
+### Registering a Block Style in PHP
+
+Call `register_block_style()` on or after `init`. The function is defined in `wp-includes/blocks.php` and delegates to `WP_Block_Styles_Registry`:
+
+```php
+add_action( 'init', 'myplugin_register_block_styles' );
+
+function myplugin_register_block_styles() {
+    // Register a filled pill style for core/button.
+    register_block_style(
+        'core/button',
+        [
+            'name'         => 'pill',
+            'label'        => __( 'Pill', 'my-plugin' ),
+            'inline_style' => '
+                .wp-block-button.is-style-pill .wp-block-button__link {
+                    border-radius: 999px;
+                    padding-left: 2em;
+                    padding-right: 2em;
+                }
+            ',
+        ]
+    );
+
+    // Register a ghost style that uses an already-enqueued stylesheet.
+    register_block_style(
+        'core/button',
+        [
+            'name'         => 'ghost',
+            'label'        => __( 'Ghost', 'my-plugin' ),
+            'style_handle' => 'my-plugin-block-styles', // wp_register_style() handle
+        ]
+    );
+}
+```
+
+### Style Properties
+
+| Property | Type | Required | Description |
+|---|---|---|---|
+| `name` | `string` | ✅ | Machine-readable slug, becomes `is-style-{name}` on the wrapper |
+| `label` | `string` | ✅ | Human-readable name shown in the editor sidebar |
+| `inline_style` | `string` | — | Raw CSS injected into the page when the style is active |
+| `style_handle` | `string` | — | Handle of a stylesheet already registered with `wp_register_style()` |
+| `is_default` | `boolean` | — | Mark this style as the default selection for the block |
+
+<Note>
+  You can also declare built-in styles directly in `block.json` under the `"styles"` key (as core blocks do). The `register_block_style()` PHP function is the correct approach when you are adding styles to a block you do not own — for example, extending `core/button` or another plugin's block.
+</Note>
+
+### Unregistering a Style
+
+To remove a style you or another plugin has registered, call `unregister_block_style()`. Use a priority higher than the original registration so the style exists before you remove it:
+
+```php
+add_action( 'init', 'myplugin_remove_core_button_outline', 20 );
+
+function myplugin_remove_core_button_outline() {
+    unregister_block_style( 'core/button', 'outline' );
+}
+```

@@ -1,0 +1,165 @@
+---
+title: "WordPress REST API: HTTP Interface to Your Site Data"
+sidebarTitle: "Overview"
+description: "The WordPress REST API exposes site data as JSON. Covers the wp-json base URL, rest_url(), namespace conventions, response format, and route discovery."
+---
+
+The WordPress REST API provides a standardized HTTP interface to your site's data — posts, pages, users, taxonomies, settings, and more. Every resource is accessible as JSON, making it straightforward to build decoupled frontends, mobile applications, or server-to-server integrations on top of any WordPress installation. The API has been bundled with WordPress core since version 4.7 and requires no additional plugins to use.
+
+## Base URL and the `wp-json` Prefix
+
+All REST API requests start at the root endpoint, which is your site's home URL followed by `/wp-json/`:
+
+```text
+https://example.com/wp-json/
+```
+
+The `wp-json` segment is the REST URL prefix. It is controlled by the `rest_url_prefix` filter, so you can change it site-wide if needed:
+
+```php
+// Change the REST prefix from 'wp-json' to 'api'
+add_filter( 'rest_url_prefix', function ( $prefix ) {
+    return 'api';
+} );
+```
+
+Internally, `rest_get_url_prefix()` reads this filter value and is used throughout core whenever a REST URL is constructed:
+
+```php
+function rest_get_url_prefix() {
+    /**
+     * Filters the REST URL prefix.
+     *
+     * @since 4.4.0
+     *
+     * @param string $prefix URL prefix. Default 'wp-json'.
+     */
+    return apply_filters( 'rest_url_prefix', 'wp-json' );
+}
+```
+
+<Note>
+Pretty permalinks must be enabled for clean REST API URLs (e.g., `wp-json/wp/v2/posts`). Without them, WordPress falls back to a query-string form: `/?rest_route=/wp/v2/posts`. Configure pretty permalinks under **Settings → Permalinks** in wp-admin, and ensure your web server (Apache `mod_rewrite` or Nginx `try_files`) rewrites requests correctly.
+</Note>
+
+## Generating REST URLs Programmatically
+
+Use `rest_url( $path )` to build fully-qualified REST URLs in PHP. It handles multisite, SSL detection, and the configured prefix automatically:
+
+```php
+/**
+ * Retrieves the URL to a REST endpoint.
+ *
+ * @param string $path   Optional. REST route. Default empty.
+ * @param string $scheme Optional. Sanitization scheme. Default 'rest'.
+ * @return string Full URL to the endpoint.
+ */
+function rest_url( $path = '', $scheme = 'rest' ) {
+    return get_rest_url( null, $path, $scheme );
+}
+```
+
+```php
+// Generate a URL for the posts collection
+$posts_url = rest_url( 'wp/v2/posts' );
+// => https://example.com/wp-json/wp/v2/posts
+
+// Generate a URL for a specific post
+$post_url = rest_url( 'wp/v2/posts/42' );
+// => https://example.com/wp-json/wp/v2/posts/42
+```
+
+## Response Format
+
+Every REST API response is a JSON object or array. Collection responses include standard fields on each resource. A single post resource looks like:
+
+```json
+{
+  "id": 42,
+  "date": "2024-11-15T10:30:00",
+  "date_gmt": "2024-11-15T10:30:00",
+  "slug": "hello-world",
+  "status": "publish",
+  "type": "post",
+  "link": "https://example.com/hello-world/",
+  "title": { "rendered": "Hello World" },
+  "content": { "rendered": "<p>Welcome to WordPress.</p>", "protected": false },
+  "excerpt": { "rendered": "<p>Welcome to WordPress.</p>", "protected": false },
+  "author": 1,
+  "featured_media": 0,
+  "categories": [1],
+  "tags": [],
+  "_links": {
+    "self": [{ "href": "https://example.com/wp-json/wp/v2/posts/42" }],
+    "collection": [{ "href": "https://example.com/wp-json/wp/v2/posts" }]
+  }
+}
+```
+
+Collection responses set `X-WP-Total` and `X-WP-TotalPages` response headers so clients can paginate without a separate count request.
+
+## Namespace Convention
+
+Routes follow a `namespace/version/resource` pattern. Core routes use the `wp/v2` namespace:
+
+```text
+/wp-json/wp/v2/posts
+/wp-json/wp/v2/pages
+/wp-json/wp/v2/users
+```
+
+Plugins and themes should register their own unique namespace that includes a vendor slug and version number, for example `myplugin/v1`. This prevents route collisions across the ecosystem:
+
+```text
+/wp-json/myplugin/v1/items
+/wp-json/myplugin/v1/items/(?P<id>[\d]+)
+```
+
+## Route Discovery
+
+Issuing a `GET` request to the root endpoint returns a complete index of all registered routes, namespaces, and authentication information for the site:
+
+```bash
+curl https://example.com/wp-json/
+```
+
+The response includes a `routes` map, a `namespaces` array, and `authentication` details. You can also inspect a single namespace:
+
+```bash
+curl https://example.com/wp-json/wp/v2/
+```
+
+## Making Your First Request
+
+Fetch the ten most-recent published posts with a simple `GET`:
+
+```bash
+curl https://example.com/wp-json/wp/v2/posts
+```
+
+Filter the results using query parameters:
+
+```bash
+curl "https://example.com/wp-json/wp/v2/posts?per_page=5&page=2&search=wordpress&status=publish"
+```
+
+<Note>
+Use the `_fields` query parameter to limit which fields are returned — this reduces payload size significantly for large responses. For example, `?_fields=id,slug,title` returns only those three fields per post.
+</Note>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="lock" href="/rest-api/authentication">
+    Learn how to authenticate REST API requests using cookie auth, Application Passwords, and nonces.
+  </Card>
+  <Card title="Endpoints Reference" icon="list" href="/rest-api/endpoints">
+    Browse all built-in WordPress REST API endpoints for posts, users, media, taxonomies, and more.
+  </Card>
+  <Card title="Custom Endpoints" icon="code" href="/rest-api/custom-endpoints">
+    Register your own REST API routes using register_rest_route() with permissions and schema validation.
+  </Card>
+  <Card title="Custom Fields" icon="tag" href="/rest-api/custom-fields">
+    Expose post meta and computed fields via register_post_meta() and register_rest_field().
+  </Card>
+</CardGroup>

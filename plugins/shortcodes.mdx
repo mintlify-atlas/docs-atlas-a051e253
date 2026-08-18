@@ -1,0 +1,260 @@
+---
+title: "WordPress Shortcode API: Create Embeddable Content Tags"
+sidebarTitle: "Shortcodes"
+description: "Register WordPress shortcodes with add_shortcode, merge attributes via shortcode_atts, and render dynamic content in posts, pages, and widget areas."
+---
+
+Shortcodes are content macros that users write directly inside post content, widgets, or any other area that runs `do_shortcode()`. A tag like `[my-button label="Click me" url="/contact"]` is replaced at render time with whatever HTML your callback function returns. Shortcodes were introduced in WordPress 2.5 and are defined in `wp-includes/shortcodes.php`. They support both self-closing tags (`[tag /]`) and enclosing tags that wrap content (`[tag]content[/tag]`).
+
+## Registering a Shortcode
+
+### `add_shortcode()`
+
+```php
+add_shortcode( $tag, $callback );
+```
+
+<ParamField path="tag" type="string" required>
+  The shortcode name users will type inside brackets — for example `'my-button'` produces `[my-button]`. Must not contain spaces, angle brackets, forward slashes, or other reserved characters (`& / < > [ ] =`). Lowercase with hyphens is conventional.
+</ParamField>
+
+<ParamField path="callback" type="callable" required>
+  The function or method that generates and **returns** the shortcode's HTML output. WordPress calls it with three parameters: `$atts`, `$content`, and `$tag`.
+</ParamField>
+
+<Warning>
+  Always **register shortcodes on `'init'`** — never at the top level of a plugin file or inside a template. Calling `add_shortcode()` too early (before `'init'`) can cause the shortcode to be unavailable in certain contexts.
+</Warning>
+
+```php
+<?php
+add_action( 'init', 'my_plugin_register_shortcodes' );
+
+function my_plugin_register_shortcodes() {
+    add_shortcode( 'highlight-box', 'my_plugin_highlight_box_shortcode' );
+    add_shortcode( 'my-button',     'my_plugin_button_shortcode' );
+}
+```
+
+## The Callback Signature
+
+Every shortcode callback receives three parameters:
+
+```php
+function my_shortcode_callback( $atts, $content = null, $tag = '' ) {
+    // $atts    — associative array of attributes supplied by the user, always an array (since WP 6.5).
+    // $content — the enclosed content string for enclosing shortcodes, null for self-closing.
+    // $tag     — the shortcode tag name (useful when one callback handles multiple tags).
+}
+```
+
+- **`$atts`** — An associative array of attribute key/value pairs the user wrote in the tag. Attribute names are lowercased automatically. Since WordPress 6.5, `$atts` is always an array even if no attributes were provided.
+- **`$content`** — The text or HTML between the opening and closing tag for enclosing shortcodes (e.g., `[tag]this text[/tag]`). `null` for self-closing shortcodes.
+- **`$tag`** — The shortcode name as registered with `add_shortcode()`. Useful when one callback handles multiple shortcode tags.
+
+## Merging Attributes with `shortcode_atts()`
+
+`shortcode_atts()` merges user-supplied attributes with your declared defaults, strips any attributes the user added that you did not declare, and applies the `shortcode_atts_{$shortcode}` filter so other plugins can modify the merged result.
+
+```php
+shortcode_atts( $pairs, $atts, $shortcode );
+```
+
+```php
+<?php
+function my_plugin_button_shortcode( $atts, $content = null, $tag = '' ) {
+    // Declare all supported attributes and their defaults.
+    $args = shortcode_atts(
+        array(
+            'label'  => __( 'Click Here', 'my-plugin' ),
+            'url'    => '#',
+            'color'  => 'blue',
+            'target' => '_self',
+        ),
+        $atts,
+        'my-button'   // Passing the shortcode name enables the shortcode_atts_my-button filter.
+    );
+
+    // Sanitize before output.
+    $label  = esc_html( $args['label'] );
+    $url    = esc_url( $args['url'] );
+    $color  = sanitize_html_class( $args['color'] );
+    $target = in_array( $args['target'], array( '_self', '_blank' ), true )
+              ? $args['target'] : '_self';
+
+    return sprintf(
+        '<a href="%s" class="my-plugin-btn my-plugin-btn--%s" target="%s">%s</a>',
+        $url,
+        $color,
+        esc_attr( $target ),
+        $label
+    );
+}
+```
+
+Usage in post content:
+
+```
+[my-button label="Get Started" url="/pricing" color="green" target="_blank"]
+```
+
+## Self-Closing vs. Enclosing Shortcodes
+
+<Tabs>
+  <Tab title="Self-Closing">
+    A self-closing shortcode has no enclosed content. The user writes `[tag attr="value" /]` or simply `[tag attr="value"]`. The `$content` parameter in your callback will be `null`.
+
+    ```php
+    <?php
+    add_shortcode( 'current-year', 'my_plugin_current_year' );
+
+    function my_plugin_current_year( $atts, $content = null, $tag = '' ) {
+        return esc_html( date( 'Y' ) );
+    }
+    ```
+
+    ```
+    Copyright © [current-year] My Company
+    ```
+  </Tab>
+  <Tab title="Enclosing">
+    An enclosing shortcode wraps content between an opening and closing tag. The wrapped text is passed as `$content`. You are responsible for processing and returning it.
+
+    ```php
+    <?php
+    add_shortcode( 'highlight-box', 'my_plugin_highlight_box_shortcode' );
+
+    function my_plugin_highlight_box_shortcode( $atts, $content = null, $tag = '' ) {
+        $args = shortcode_atts(
+            array(
+                'type'  => 'info',   // 'info', 'warning', 'success'
+                'title' => '',
+            ),
+            $atts,
+            'highlight-box'
+        );
+
+        $type  = sanitize_html_class( $args['type'] );
+        $title = $args['title'] ? '<strong>' . esc_html( $args['title'] ) . '</strong> ' : '';
+
+        // Run do_shortcode() on $content to allow nested shortcodes.
+        $inner = do_shortcode( $content );
+
+        return sprintf(
+            '<div class="my-plugin-highlight my-plugin-highlight--%s">%s%s</div>',
+            $type,
+            $title,
+            wp_kses_post( $inner )
+        );
+    }
+    ```
+
+    ```
+    [highlight-box type="warning" title="Note:"]
+    Please back up your database before proceeding.
+    [/highlight-box]
+    ```
+  </Tab>
+</Tabs>
+
+## Complete Example: A Flexible Call-to-Action Box
+
+The following shortcode demonstrates a production-ready pattern combining attributes, enclosed content, defaults, sanitization, and output buffering via a template.
+
+```php
+<?php
+/**
+ * Registers and renders a call-to-action shortcode.
+ *
+ * Usage: [cta-box heading="Join Today" btn-label="Sign Up" btn-url="/signup"]
+ *   Offer expires soon!
+ * [/cta-box]
+ */
+add_action( 'init', function() {
+    add_shortcode( 'cta-box', 'my_plugin_cta_box' );
+} );
+
+function my_plugin_cta_box( $atts, $content = null, $tag = '' ) {
+    $args = shortcode_atts(
+        array(
+            'heading'   => __( 'Ready to get started?', 'my-plugin' ),
+            'btn-label' => __( 'Learn More', 'my-plugin' ),
+            'btn-url'   => home_url( '/' ),
+            'bg-color'  => '#f0f4ff',
+        ),
+        $atts,
+        'cta-box'
+    );
+
+    $heading   = esc_html( $args['heading'] );
+    $btn_label = esc_html( $args['btn-label'] );
+    $btn_url   = esc_url( $args['btn-url'] );
+    $bg_color  = esc_attr( $args['bg-color'] );
+    $body      = $content ? wp_kses_post( do_shortcode( $content ) ) : '';
+
+    $html  = "<div class=\"my-plugin-cta\" style=\"background-color:{$bg_color}\">";
+    $html .= "<h2 class=\"my-plugin-cta__heading\">{$heading}</h2>";
+
+    if ( $body ) {
+        $html .= "<div class=\"my-plugin-cta__body\">{$body}</div>";
+    }
+
+    $html .= "<a href=\"{$btn_url}\" class=\"my-plugin-cta__btn\">{$btn_label}</a>";
+    $html .= '</div>';
+
+    return $html;
+}
+```
+
+## Processing Shortcodes Manually
+
+`do_shortcode( $content )` searches a string for registered shortcode tags and replaces each with its callback output. WordPress automatically calls `do_shortcode()` on post content via the `'the_content'` filter, but you must call it yourself in other contexts.
+
+```php
+<?php
+// Process shortcodes in a custom field value.
+$raw_value = get_post_meta( get_the_ID(), 'my_promo_text', true );
+echo do_shortcode( $raw_value );
+
+// Process shortcodes in widget text (already handled automatically in most themes).
+add_filter( 'widget_text', 'do_shortcode' );
+```
+
+## Utility Functions
+
+### `shortcode_exists( $tag )`
+
+Returns `true` if a shortcode with the given tag name has been registered.
+
+```php
+<?php
+if ( shortcode_exists( 'gallery' ) ) {
+    // WordPress's built-in [gallery] shortcode is available.
+}
+```
+
+### `has_shortcode( $content, $tag )`
+
+Returns `true` if a registered shortcode tag is found in the given content string. Useful for conditionally enqueuing assets only on pages that use your shortcode.
+
+```php
+<?php
+add_action( 'wp_enqueue_scripts', 'my_plugin_conditional_enqueue' );
+
+function my_plugin_conditional_enqueue() {
+    global $post;
+
+    if ( is_a( $post, 'WP_Post' ) && has_shortcode( $post->post_content, 'my-button' ) ) {
+        wp_enqueue_style(
+            'my-plugin-buttons',
+            MY_PLUGIN_URL . 'assets/css/buttons.css',
+            array(),
+            MY_PLUGIN_VERSION
+        );
+    }
+}
+```
+
+<Warning>
+  **Do not nest a shortcode inside itself.** The shortcode regex engine is not fully recursive and will produce unpredictable output when the same tag appears at two levels of nesting (e.g., `[box][box]inner[/box][/box]`). If you need nested shortcodes, use different tag names for each level, or call `do_shortcode()` manually on `$content` inside your callback so WordPress processes differently-named inner shortcodes.
+</Warning>

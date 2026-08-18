@@ -1,0 +1,248 @@
+---
+title: "Building Block Themes for the WordPress Site Editor"
+sidebarTitle: "Block Themes"
+description: "Create WordPress block themes with HTML block templates, template parts, patterns, and theme.json to enable full visual editing in the Site Editor."
+---
+
+Block themes are the modern standard for WordPress theme development, introduced alongside the Full Site Editing feature in WordPress 5.9. Instead of PHP files that mix markup and logic, block themes use static HTML files containing serialized block markup. Every aspect of the layout — headers, footers, sidebars, post content — is represented as blocks that can be edited visually in the **Site Editor** (`wp-admin/site-editor.php`). This moves customization out of code and into the UI, while still giving developers full control over the default experience through template files, template parts, patterns, and `theme.json`.
+
+## Required File Structure
+
+A minimal block theme needs only two files:
+
+```
+my-block-theme/
+├── style.css          # Theme header comment (required)
+└── templates/
+    └── index.html     # Fallback template for all requests
+```
+
+A fully featured block theme typically looks like this:
+
+```
+my-block-theme/
+├── style.css
+├── theme.json          # Settings, styles, and block defaults
+├── functions.php       # Optional — for hooks not covered by theme.json
+├── templates/          # Full-page templates
+│   ├── index.html
+│   ├── single.html
+│   ├── page.html
+│   ├── archive.html
+│   ├── search.html
+│   └── 404.html
+├── parts/              # Reusable template parts
+│   ├── header.html
+│   └── footer.html
+└── patterns/           # Block patterns
+    ├── hero.php
+    └── featured-posts.php
+```
+
+<Note>
+  Block themes do not require `functions.php` for most configuration — colors, typography, spacing, layout, and block defaults are all declared in `theme.json`. You only need `functions.php` for functionality that has no `theme.json` equivalent, such as custom post types, shortcodes, or classic widget areas.
+</Note>
+
+## HTML Template Format
+
+Block theme templates are HTML files containing WordPress block markup. Each block is delimited by an HTML comment with a JSON attributes object. WordPress parses these comments at render time and outputs the correct block output.
+
+### Minimal templates/index.html
+
+```html
+<!-- wp:template-part {"slug":"header","tagName":"header"} /-->
+
+<main>
+    <!-- wp:group {"tagName":"div","layout":{"type":"constrained"}} -->
+    <div class="wp-block-group">
+
+        <!-- wp:query {"queryId":0,"query":{"perPage":10,"pages":0,"offset":0,"postType":"post","order":"desc","orderBy":"date","author":"","search":"","exclude":[],"sticky":"","inherit":true}} -->
+        <div class="wp-block-query">
+
+            <!-- wp:post-template -->
+            <!-- wp:post-featured-image {"isLink":true} /-->
+            <!-- wp:post-title {"isLink":true} /-->
+            <!-- wp:post-date /-->
+            <!-- wp:post-excerpt /-->
+            <!-- /wp:post-template -->
+
+            <!-- wp:query-pagination -->
+            <!-- wp:query-pagination-previous /-->
+            <!-- wp:query-pagination-numbers /-->
+            <!-- wp:query-pagination-next /-->
+            <!-- /wp:query-pagination -->
+
+        </div>
+        <!-- /wp:query -->
+
+    </div>
+    <!-- /wp:group -->
+</main>
+
+<!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->
+```
+
+### Minimal templates/single.html
+
+```html
+<!-- wp:template-part {"slug":"header","tagName":"header"} /-->
+
+<main>
+    <!-- wp:group {"tagName":"article","layout":{"type":"constrained"}} -->
+    <article class="wp-block-group">
+
+        <!-- wp:post-featured-image /-->
+        <!-- wp:post-title {"level":1} /-->
+
+        <!-- wp:group {"className":"entry-meta","layout":{"type":"flex","flexWrap":"wrap"}} -->
+        <div class="wp-block-group entry-meta">
+            <!-- wp:post-author {"showAvatar":false} /-->
+            <!-- wp:post-date /-->
+            <!-- wp:post-terms {"term":"category"} /-->
+        </div>
+        <!-- /wp:group -->
+
+        <!-- wp:post-content /-->
+
+        <!-- wp:post-terms {"term":"post_tag","prefix":"Tags: "} /-->
+
+    </article>
+    <!-- /wp:group -->
+</main>
+
+<!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->
+```
+
+## Template Parts
+
+Template parts are reusable HTML fragments stored in the `parts/` directory. Reference them from templates using the `wp:template-part` block, passing the slug (filename without extension) and an optional `tagName` for the wrapping HTML element.
+
+### parts/header.html
+
+```html
+<!-- wp:group {"tagName":"div","className":"site-header__inner","layout":{"type":"flex","justifyContent":"space-between","alignItems":"center"}} -->
+<div class="wp-block-group site-header__inner">
+
+    <!-- wp:site-logo {"width":160} /-->
+    <!-- wp:site-title /-->
+
+    <!-- wp:navigation {"textColor":"foreground","overlayMenu":"mobile"} /-->
+
+</div>
+<!-- /wp:group -->
+```
+
+### parts/footer.html
+
+```html
+<!-- wp:group {"tagName":"div","className":"site-footer__inner","layout":{"type":"flex","justifyContent":"space-between","flexWrap":"wrap"}} -->
+<div class="wp-block-group site-footer__inner">
+
+    <!-- wp:paragraph {"className":"copyright"} -->
+    <p class="copyright">
+        <!-- wp:site-title /-->
+        &copy;
+        <!-- wp:html -->2024<!-- /wp:html -->
+    </p>
+    <!-- /wp:paragraph -->
+
+    <!-- wp:navigation {"overlayMenu":"never"} /-->
+
+</div>
+<!-- /wp:group -->
+```
+
+## Registering Template Parts in theme.json
+
+Template parts used outside the automatically scanned `parts/` directory, or those needing explicit area declarations (`header`, `footer`, `sidebar`), must be listed in the `templateParts` array of `theme.json`:
+
+```json
+{
+  "$schema": "https://schemas.wp.org/trunk/theme.json",
+  "version": 3,
+  "templateParts": [
+    {
+      "name": "header",
+      "title": "Header",
+      "area": "header"
+    },
+    {
+      "name": "footer",
+      "title": "Footer",
+      "area": "footer"
+    },
+    {
+      "name": "sidebar",
+      "title": "Sidebar",
+      "area": "sidebar"
+    }
+  ]
+}
+```
+
+## Block Patterns
+
+Patterns are predefined block compositions that users can insert from the block inserter or the Patterns tab in the Site Editor. Store them as PHP files in the `patterns/` directory. WordPress auto-registers any file found there.
+
+```php
+<?php
+/**
+ * Pattern: Hero Section
+ *
+ * @package MyBlockTheme
+ *
+ * Title: Hero Section
+ * Slug: my-block-theme/hero
+ * Description: A full-width hero with a heading and call-to-action button.
+ * Categories: featured, text
+ * Keywords: hero, banner, cta
+ * Viewport Width: 1200
+ */
+?>
+<!-- wp:cover {"useFeaturedImage":false,"dimRatio":50,"minHeight":60,"minHeightUnit":"vh","isDark":false,"align":"full"} -->
+<div class="wp-block-cover alignfull" style="min-height:60vh">
+    <div class="wp-block-cover__inner-container">
+        <!-- wp:heading {"textAlign":"center","level":1,"fontSize":"x-large"} -->
+        <h1 class="wp-block-heading has-text-align-center has-x-large-font-size">Welcome to Our Site</h1>
+        <!-- /wp:heading -->
+        <!-- wp:buttons {"layout":{"type":"flex","justifyContent":"center"}} -->
+        <div class="wp-block-buttons">
+            <!-- wp:button {"backgroundColor":"primary"} -->
+            <div class="wp-block-button"><a class="wp-block-button__link has-primary-background-color has-background wp-element-button">Get Started</a></div>
+            <!-- /wp:button -->
+        </div>
+        <!-- /wp:buttons -->
+    </div>
+</div>
+<!-- /wp:cover -->
+```
+
+## Custom Templates
+
+Declare additional named templates (beyond the standard hierarchy) in the `customTemplates` array of `theme.json`. Users can then select them from the Template dropdown in the post/page editor.
+
+```json
+{
+  "version": 3,
+  "customTemplates": [
+    {
+      "name": "blank",
+      "title": "Blank",
+      "postTypes": ["page", "post"]
+    },
+    {
+      "name": "full-width",
+      "title": "Full Width",
+      "postTypes": ["page"]
+    }
+  ]
+}
+```
+
+Then create the corresponding files: `templates/blank.html` and `templates/full-width.html`.
+
+<Note>
+  Block theme template files follow the same naming rules as the classic template hierarchy, with `.html` replacing `.php`. For example, `templates/single-product.html` serves single posts of the `product` custom post type, just as `single-product.php` would in a classic theme.
+</Note>
+
+For full details on configuring colors, typography, spacing, and global styles declaratively, see the [theme.json reference](/themes/theme-json).

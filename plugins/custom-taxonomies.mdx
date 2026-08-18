@@ -1,0 +1,156 @@
+---
+title: "Register Custom Taxonomies in WordPress"
+sidebarTitle: "Custom Taxonomies"
+description: "Use register_taxonomy() to create hierarchical or flat custom taxonomies with full REST API and block editor support for any post type."
+---
+
+Taxonomies are classification systems for grouping posts together. WordPress ships with two built-in taxonomies — `category` (hierarchical, like folders) and `post_tag` (flat, like labels) — but you can register your own for any post type. A custom taxonomy gives editors a dedicated metabox, archive URLs, and term management screens while remaining queryable through `WP_Query` and the REST API. Register all custom taxonomies inside an `init` action hook so WordPress incorporates them into rewrite rules and the REST API before either is bootstrapped.
+
+## Hierarchical Taxonomy Example
+
+A hierarchical taxonomy (like categories) lets terms have parent–child relationships. This example registers a `genre` taxonomy for a `book` post type:
+
+```php
+<?php
+/**
+ * Registers the 'genre' hierarchical taxonomy for the 'book' post type.
+ */
+function myplugin_register_genre_taxonomy() {
+    $labels = array(
+        'name'              => _x( 'Genres', 'taxonomy general name', 'myplugin' ),
+        'singular_name'     => _x( 'Genre', 'taxonomy singular name', 'myplugin' ),
+        'search_items'      => __( 'Search Genres', 'myplugin' ),
+        'all_items'         => __( 'All Genres', 'myplugin' ),
+        'parent_item'       => __( 'Parent Genre', 'myplugin' ),
+        'parent_item_colon' => __( 'Parent Genre:', 'myplugin' ),
+        'edit_item'         => __( 'Edit Genre', 'myplugin' ),
+        'update_item'       => __( 'Update Genre', 'myplugin' ),
+        'add_new_item'      => __( 'Add New Genre', 'myplugin' ),
+        'new_item_name'     => __( 'New Genre Name', 'myplugin' ),
+        'menu_name'         => __( 'Genres', 'myplugin' ),
+    );
+
+    $args = array(
+        'labels'            => $labels,
+        'hierarchical'      => true,
+        'public'            => true,
+        'show_ui'           => true,
+        'show_admin_column' => true,
+        'show_in_rest'      => true,
+        'rewrite'           => array( 'slug' => 'genre' ),
+    );
+
+    register_taxonomy( 'genre', array( 'book' ), $args );
+}
+add_action( 'init', 'myplugin_register_genre_taxonomy' );
+```
+
+## Flat (Tag-like) Taxonomy Example
+
+A flat taxonomy has no parent–child hierarchy. Terms are used as independent labels:
+
+```php
+<?php
+/**
+ * Registers the 'book_tag' flat taxonomy for the 'book' post type.
+ */
+function myplugin_register_book_tag_taxonomy() {
+    $labels = array(
+        'name'                       => _x( 'Book Tags', 'taxonomy general name', 'myplugin' ),
+        'singular_name'              => _x( 'Book Tag', 'taxonomy singular name', 'myplugin' ),
+        'search_items'               => __( 'Search Book Tags', 'myplugin' ),
+        'popular_items'              => __( 'Popular Book Tags', 'myplugin' ),
+        'all_items'                  => __( 'All Book Tags', 'myplugin' ),
+        'edit_item'                  => __( 'Edit Book Tag', 'myplugin' ),
+        'add_new_item'               => __( 'Add New Book Tag', 'myplugin' ),
+        'new_item_name'              => __( 'New Book Tag Name', 'myplugin' ),
+        'separate_items_with_commas' => __( 'Separate tags with commas', 'myplugin' ),
+        'add_or_remove_items'        => __( 'Add or remove book tags', 'myplugin' ),
+        'choose_from_most_used'      => __( 'Choose from most used book tags', 'myplugin' ),
+        'menu_name'                  => __( 'Book Tags', 'myplugin' ),
+    );
+
+    $args = array(
+        'labels'       => $labels,
+        'hierarchical' => false,
+        'public'       => true,
+        'show_ui'      => true,
+        'show_in_rest' => true,
+        'rewrite'      => array( 'slug' => 'book-tag' ),
+    );
+
+    register_taxonomy( 'book_tag', array( 'book' ), $args );
+}
+add_action( 'init', 'myplugin_register_book_tag_taxonomy' );
+```
+
+<Note>
+After registering a new taxonomy, visit **Settings → Permalinks** and click **Save Changes** to flush WordPress rewrite rules and activate the taxonomy's archive URL (e.g. `/genre/fiction/`). In a plugin, you can call `flush_rewrite_rules()` on the plugin activation hook — but never on every request.
+</Note>
+
+## Associating a Taxonomy with Additional Post Types
+
+Pass an array of post type slugs as the second argument to `register_taxonomy()` to associate a taxonomy with multiple post types at registration time. To add an existing taxonomy to a post type after the fact, use `register_taxonomy_for_object_type()`:
+
+```php
+<?php
+// Associate the built-in 'category' taxonomy with the 'book' post type.
+register_taxonomy_for_object_type( 'category', 'book' );
+```
+
+## Querying Terms with get_terms()
+
+Retrieve all terms in a taxonomy using `get_terms()`. It accepts an array of arguments and returns an array of `WP_Term` objects (or term slugs/IDs depending on the `fields` argument):
+
+```php
+<?php
+$genres = get_terms( array(
+    'taxonomy'   => 'genre',
+    'hide_empty' => false,
+    'orderby'    => 'name',
+    'order'      => 'ASC',
+) );
+
+if ( ! is_wp_error( $genres ) && ! empty( $genres ) ) {
+    foreach ( $genres as $genre ) {
+        printf(
+            '<a href="%s">%s (%d)</a>',
+            esc_url( get_term_link( $genre ) ),
+            esc_html( $genre->name ),
+            (int) $genre->count
+        );
+    }
+}
+```
+
+## Getting Terms for a Specific Post
+
+`wp_get_post_terms( $post_id, $taxonomy, $args )` returns all terms from a given taxonomy assigned to a specific post:
+
+```php
+<?php
+$book_genres = wp_get_post_terms( get_the_ID(), 'genre', array( 'fields' => 'all' ) );
+
+if ( ! is_wp_error( $book_genres ) ) {
+    foreach ( $book_genres as $genre ) {
+        echo esc_html( $genre->name ) . '<br>';
+    }
+}
+```
+
+## Setting Terms on a Post
+
+`wp_set_post_terms( $post_id, $terms, $taxonomy, $append )` replaces or appends terms on a post. For hierarchical taxonomies, pass term IDs; for flat taxonomies, slugs or names work as well:
+
+```php
+<?php
+// Replace all genre terms on post 42 with 'fiction' and 'thriller' (by slug).
+wp_set_post_terms( 42, array( 'fiction', 'thriller' ), 'genre' );
+
+// Append a term without removing existing ones.
+wp_set_post_terms( 42, array( 'bestseller' ), 'book_tag', true );
+```
+
+<Tip>
+Set `show_in_rest => true` when registering a taxonomy to make it available in the block editor's taxonomy panel and via the REST API at `/wp-json/wp/v2/{rest_base}`. Without this flag, the block editor will not display a terms metabox for the taxonomy.
+</Tip>

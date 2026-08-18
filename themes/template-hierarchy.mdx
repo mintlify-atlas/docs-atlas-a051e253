@@ -1,0 +1,210 @@
+---
+title: "WordPress Template Hierarchy: How Templates Are Chosen"
+sidebarTitle: "Template Hierarchy"
+description: "A complete reference to the WordPress template hierarchy decision tree, showing which PHP or HTML template file is chosen for every type of URL request."
+---
+
+When a visitor hits any URL on a WordPress site, the template loader evaluates the current query and walks a prioritized list of template file names, picking the first match it finds in the active theme (child theme first, then parent). This decision tree is the **template hierarchy** — a predictable, overridable cascade that lets theme authors provide general fallbacks while still supporting highly specific layouts. If no named template matches, WordPress falls back to `index.php` (classic themes) or `templates/index.html` (block themes), which every theme is required to provide.
+
+## How the Loader Works
+
+The template loader (`wp-includes/template-loader.php`) evaluates a map of conditional tags — `is_single`, `is_page`, `is_category`, and so on — in priority order, then calls the corresponding `get_*_template()` function. Each of those functions builds an ordered array of candidate filenames, passes it through `locate_template()`, and returns the first file that exists on disk.
+
+```php
+// Simplified view of template-loader.php priority order
+$tag_templates = array(
+    'is_embed'             => 'get_embed_template',
+    'is_404'               => 'get_404_template',
+    'is_search'            => 'get_search_template',
+    'is_front_page'        => 'get_front_page_template',
+    'is_home'              => 'get_home_template',
+    'is_post_type_archive' => 'get_post_type_archive_template',
+    'is_tax'               => 'get_taxonomy_template',
+    'is_single'            => 'get_single_template',
+    'is_page'              => 'get_page_template',
+    'is_singular'          => 'get_singular_template',
+    'is_category'          => 'get_category_template',
+    'is_tag'               => 'get_tag_template',
+    'is_author'            => 'get_author_template',
+    'is_date'              => 'get_date_template',
+    'is_archive'           => 'get_archive_template',
+);
+```
+
+## Hierarchy by Request Type
+
+### Single Posts
+
+Checked in order; first match wins:
+
+1. `single-{post_type}-{slug}.php` — e.g. `single-post-hello-world.php`
+2. `single-{post_type}.php` — e.g. `single-post.php`
+3. `single.php`
+4. `singular.php`
+5. `index.php`
+
+### Pages
+
+1. Custom page template (filename set in the editor) — e.g. `page-templates/full-width.php`
+2. `page-{slug}.php` — e.g. `page-about.php`
+3. `page-{id}.php` — e.g. `page-4.php`
+4. `page.php`
+5. `singular.php`
+6. `index.php`
+
+### Categories
+
+1. `category-{slug}.php` — e.g. `category-news.php`
+2. `category-{id}.php` — e.g. `category-2.php`
+3. `category.php`
+4. `archive.php`
+5. `index.php`
+
+### Tags
+
+1. `tag-{slug}.php` — e.g. `tag-wordpress.php`
+2. `tag-{id}.php` — e.g. `tag-3.php`
+3. `tag.php`
+4. `archive.php`
+5. `index.php`
+
+### Custom Taxonomies
+
+1. `taxonomy-{taxonomy}-{term}.php` — e.g. `taxonomy-location-texas.php`
+2. `taxonomy-{taxonomy}-{term_id}.php` — e.g. `taxonomy-location-67.php`
+3. `taxonomy-{taxonomy}.php` — e.g. `taxonomy-location.php`
+4. `taxonomy.php`
+5. `archive.php`
+6. `index.php`
+
+### Custom Post Type Archives
+
+1. `archive-{post_type}.php` — e.g. `archive-portfolio.php`
+2. `archive.php`
+3. `index.php`
+
+### Author Archives
+
+1. `author-{nicename}.php` — e.g. `author-jane.php`
+2. `author-{id}.php` — e.g. `author-6.php`
+3. `author.php`
+4. `archive.php`
+5. `index.php`
+
+### Date Archives
+
+1. `date.php`
+2. `archive.php`
+3. `index.php`
+
+### Search Results
+
+1. `search.php`
+2. `index.php`
+
+### 404 Not Found
+
+1. `404.php`
+2. `index.php`
+
+### Front Page
+
+1. `front-page.php`
+2. `home.php`
+3. `index.php`
+
+<Note>
+  `front-page.php` is always checked first when "A static page" is set as the front page **or** when the blog posts index is the front page. `home.php` serves the blog posts index when a static front page is configured.
+</Note>
+
+## Reusable Template Parts
+
+`get_template_part()` lets you pull in reusable chunks of markup without duplicating code. It follows the same child-before-parent lookup order as the main hierarchy.
+
+```php
+<?php
+/**
+ * Signature: get_template_part( $slug, $name = null, $args = array() )
+ *
+ * WordPress searches for:
+ *   1. {$slug}-{$name}.php
+ *   2. {$slug}.php
+ *
+ * Data can be passed to the part via the $args array (available as $args inside the part).
+ */
+
+// Load content-post.php or fall back to content.php
+get_template_part( 'template-parts/content', get_post_type() );
+
+// Pass extra data to the template part
+get_template_part( 'template-parts/card', 'featured', array(
+    'show_excerpt' => true,
+    'image_size'   => 'large',
+) );
+```
+
+Inside the template part, retrieve passed data via the `$args` array:
+
+```php
+<?php
+// template-parts/card-featured.php
+$show_excerpt = $args['show_excerpt'] ?? false;
+$image_size   = $args['image_size'] ?? 'thumbnail';
+?>
+<article id="post-<?php the_ID(); ?>" <?php post_class(); ?>>
+    <?php if ( has_post_thumbnail() ) : ?>
+        <?php the_post_thumbnail( $image_size ); ?>
+    <?php endif; ?>
+    <h2><a href="<?php the_permalink(); ?>"><?php the_title(); ?></a></h2>
+    <?php if ( $show_excerpt ) : ?>
+        <div class="entry-summary"><?php the_excerpt(); ?></div>
+    <?php endif; ?>
+</article>
+```
+
+## locate_template()
+
+`locate_template()` searches the child theme directory first, then the parent theme, then the `wp-includes/theme-compat/` folder. Pass `true` as the second argument to load the found file immediately:
+
+```php
+<?php
+/**
+ * locate_template( $template_names, $load = false, $load_once = true, $args = array() )
+ *
+ * @param string|string[] $template_names Template file(s) to search for, in order.
+ * @param bool            $load           If true, load the file. Default false.
+ * @param bool            $load_once      Whether to use require_once. Default true.
+ * @param array           $args           Data passed to the template.
+ * @return string         The found file path, or empty string if not found.
+ */
+
+// Just find the path without loading it.
+$path = locate_template( array( 'custom-loop.php', 'loop.php' ) );
+
+// Find and load immediately.
+locate_template( array( 'custom-loop.php', 'loop.php' ), true );
+```
+
+## Filtering the Hierarchy
+
+Every template type exposes a `{type}_template_hierarchy` filter that lets plugins or themes modify the candidate list before WordPress searches the filesystem, and a `{type}_template` filter on the final resolved path:
+
+```php
+<?php
+// Add a custom candidate before the standard single.php.
+add_filter( 'single_template_hierarchy', function( $templates ) {
+    if ( is_singular( 'post' ) && has_category( 'featured' ) ) {
+        array_unshift( $templates, 'single-featured.php' );
+    }
+    return $templates;
+} );
+
+// Redirect all 404s to a specific file regardless of theme.
+add_filter( '404_template', function( $template ) {
+    return get_stylesheet_directory() . '/my-404.php';
+} );
+```
+
+<Note>
+  Block themes use **HTML** templates stored in the `templates/` folder (e.g. `templates/single.html`) instead of PHP files. The same hierarchy naming rules apply, but the file extension is `.html` and templates are resolved by `locate_block_template()` after the standard PHP lookup.
+</Note>
