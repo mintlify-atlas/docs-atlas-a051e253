@@ -45,18 +45,18 @@ Block registration tells WordPress that your block exists, maps its `block.json`
         register_block_type(
             'my-plugin/my-block',
             [
-                'api_version'     => 2,
-                'title'           => __( 'My Block', 'my-plugin' ),
-                'category'        => 'text',
-                'attributes'      => [
+                'api_version'          => 3,
+                'title'                => __( 'My Block', 'my-plugin' ),
+                'category'             => 'text',
+                'attributes'           => [
                     'message' => [
                         'type'    => 'string',
                         'default' => '',
                     ],
                 ],
-                'render_callback' => 'myplugin_render_my_block',
-                'editor_script'   => 'my-plugin-editor-script',
-                'style'           => 'my-plugin-block-style',
+                'render_callback'      => 'myplugin_render_my_block',
+                'editor_script_handles' => [ 'my-plugin-editor-script' ],
+                'style_handles'        => [ 'my-plugin-block-style' ],
             ]
         );
     }
@@ -68,7 +68,7 @@ Block registration tells WordPress that your block exists, maps its `block.json`
 
 The `block.json` file is the single source of truth for your block's metadata. WordPress reads it at registration time and maps each field to the corresponding `WP_Block_Type` property. Below is a fully annotated example covering all common fields:
 
-```json
+```jsonc
 {
     "$schema": "https://schemas.wp.org/trunk/block.json",
 

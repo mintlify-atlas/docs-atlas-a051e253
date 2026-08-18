@@ -70,8 +70,8 @@ Checked in order; first match wins:
 
 ### Custom Taxonomies
 
-1. `taxonomy-{taxonomy}-{term}.php` — e.g. `taxonomy-location-texas.php`
-2. `taxonomy-{taxonomy}-{term_id}.php` — e.g. `taxonomy-location-67.php`
+1. `taxonomy-{taxonomy}-{term_slug}.php` — e.g. `taxonomy-location-texas.php`
+2. `taxonomy-{taxonomy}-{term_id}.php` — e.g. `taxonomy-location-67.php` *(added in WP 6.9)*
 3. `taxonomy-{taxonomy}.php` — e.g. `taxonomy-location.php`
 4. `taxonomy.php`
 5. `archive.php`
@@ -109,12 +109,20 @@ Checked in order; first match wins:
 
 ### Front Page
 
+WordPress evaluates `is_front_page` and `is_home` as separate checks with distinct template chains.
+
+**Static front page** (`is_front_page` is true):
+
 1. `front-page.php`
-2. `home.php`
-3. `index.php`
+2. `index.php`
+
+**Blog posts index** (`is_home` is true — used when a static front page is configured):
+
+1. `home.php`
+2. `index.php`
 
 <Note>
-  `front-page.php` is always checked first when "A static page" is set as the front page **or** when the blog posts index is the front page. `home.php` serves the blog posts index when a static front page is configured.
+  When no static front page is configured and the blog posts index serves as the home page, both `is_front_page` and `is_home` are true. WordPress evaluates `is_front_page` first, so `front-page.php` takes priority. If `front-page.php` is absent, the loader falls through to the `is_home` check and tries `home.php` next. `home.php` is **not** part of the `get_front_page_template()` candidate list — it belongs exclusively to `get_home_template()`.
 </Note>
 
 ## Reusable Template Parts

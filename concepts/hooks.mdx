@@ -1,7 +1,7 @@
 ---
-title: "WordPress Hooks: Actions and Filters Explained"
+title: "WordPress Hooks: Using Actions and Filters in Plugins"
 sidebarTitle: "Hooks"
-description: "Learn how WordPress actions and filters let plugins and themes extend core behavior without modifying source files, using add_action, add_filter, and callbacks."
+description: "Learn WordPress hooks in plugin development: register, remove, and inspect actions and filters using add_action, add_filter, has_action, and did_action."
 ---
 
 Hooks are the backbone of every WordPress plugin and theme. Instead of editing core files, you register PHP callbacks against named hook points that WordPress fires at precise moments during the page lifecycle — keeping your customizations upgrade-safe and fully composable with other plugins.
@@ -123,6 +123,62 @@ function my_save_post_handler( int $post_id, WP_Post $post, bool $update ): void
     }
 }
 add_action( 'save_post', 'my_save_post_handler', 10, 3 );
+```
+
+---
+
+---
+
+## Inspecting and Checking Hooks
+
+WordPress provides several utility functions for querying the hook system at runtime.
+
+### `has_action()` and `has_filter()`
+
+```php
+// Signatures from wp-includes/plugin.php
+has_action( $hook_name, $callback = false, $priority = false )
+has_filter( $hook_name, $callback = false, $priority = false )
+```
+
+Both functions return `false` if no callback is registered on the hook. When `$callback` is supplied they return the priority the callback was registered at (an `int`), or `false` if the callback is not found. `has_action()` is an alias for `has_filter()`.
+
+```php
+<?php
+// Check whether anything is hooked to 'init'.
+if ( has_action( 'init' ) ) {
+    // At least one callback is registered.
+}
+
+// Check whether a specific callback is registered, and at which priority.
+$priority = has_filter( 'the_content', 'wpautop' );
+if ( false !== $priority ) {
+    echo "wpautop runs at priority {$priority}";
+}
+```
+
+### `did_action()`
+
+```php
+// Signature from wp-includes/plugin.php
+did_action( $hook_name )
+```
+
+Returns an `int` — the number of times the named action has fired during the current request. Useful for guards that should run only once, or for debugging hook execution order.
+
+```php
+<?php
+// Only run after 'init' has fired at least once.
+if ( did_action( 'init' ) ) {
+    my_late_setup();
+}
+
+// Run code exactly on the second fire of 'save_post'.
+add_action( 'save_post', function ( int $post_id ) {
+    if ( 2 === did_action( 'save_post' ) ) {
+        // Second save only.
+    }
+} );
 ```
 
 ---

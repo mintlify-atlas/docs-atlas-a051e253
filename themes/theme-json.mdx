@@ -1,7 +1,7 @@
 ---
 title: "theme.json: Control WordPress Theme Settings and Styles"
 sidebarTitle: "theme.json"
-description: "Complete reference for theme.json, covering version, settings, styles, customTemplates, templateParts, and patterns for WordPress block theme configuration."
+description: "Complete reference for theme.json: version, settings, styles, customTemplates, templateParts, and patterns for configuring WordPress block themes."
 ---
 
 `theme.json` is a declarative configuration file that lives in the root of your theme directory. It replaces the scattered `add_theme_support()` calls, hardcoded CSS custom properties, and editor stylesheets that classic themes rely on, replacing them with a single, versioned JSON document. WordPress merges the core defaults, any active plugin settings, and your theme's `theme.json` into one resolved configuration that controls what the block editor exposes to users, what CSS custom properties are generated, and how individual blocks look out of the box. Both classic themes and block themes can use `theme.json`, but it is indispensable for block themes.

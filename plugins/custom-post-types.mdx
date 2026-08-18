@@ -1,5 +1,5 @@
 ---
-title: "Register Custom Post Types in WordPress"
+title: "Registering Custom Post Types in WordPress Plugins"
 sidebarTitle: "Custom Post Types"
 description: "Use register_post_type() to add custom content types with full labels, capabilities, and REST API support for the block editor and headless sites."
 ---
@@ -77,7 +77,7 @@ After registering a new post type, WordPress needs to regenerate its rewrite rul
 </Accordion>
 
 <Accordion title="supports">
-  An array of core editor features the post type enables. Common values: `'title'`, `'editor'`, `'thumbnail'` (featured image), `'excerpt'`, `'author'`, `'comments'`, `'revisions'`, `'page-attributes'`, `'custom-fields'`.
+  An array of core editor features the post type enables. Supported values: `'title'`, `'editor'`, `'author'`, `'thumbnail'` (featured image), `'excerpt'`, `'trackbacks'`, `'custom-fields'`, `'comments'`, `'revisions'`, `'page-attributes'`, and `'post-formats'`.
 </Accordion>
 
 <Accordion title="show_in_rest">

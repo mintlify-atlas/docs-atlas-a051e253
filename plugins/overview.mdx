@@ -10,7 +10,7 @@ A WordPress plugin is a PHP package that extends or modifies the behavior of Wor
 
 The recommended structure places your main PHP file inside its own subdirectory so that WordPress treats the plugin as a folder-based plugin, which is required for more than one file.
 
-```
+```text
 wp-content/plugins/
 └── my-plugin/
     ├── my-plugin.php        ← Main plugin file (contains header)
@@ -58,15 +58,21 @@ WordPress reads each header field via `get_plugin_data()` in `wp-admin/includes/
 
 | Header | Key | Purpose |
 |---|---|---|
-| `Plugin Name` | `Name` | Display name in Plugins list |
+| `Plugin Name` | `Name` | Display name in Plugins list (required) |
 | `Plugin URI` | `PluginURI` | Homepage / repository URL |
 | `Description` | `Description` | Short summary shown in admin |
 | `Version` | `Version` | Semantic version string |
 | `Author` | `Author` | Author display name |
 | `Author URI` | `AuthorURI` | Author website URL |
-| `Text Domain` | `TextDomain` | i18n identifier |
+| `License` | `License` | License name (e.g., `GPL-2.0-or-later`) |
+| `License URI` | `LicenseURI` | URL to the full license text |
+| `Text Domain` | `TextDomain` | i18n slug used for translations |
+| `Domain Path` | `DomainPath` | Directory where `.mo` files are stored |
+| `Network` | `Network` | Set to `true` for network-wide activation (multisite) |
 | `Requires at least` | `RequiresWP` | Minimum WordPress version |
 | `Requires PHP` | `RequiresPHP` | Minimum PHP version |
+| `Update URI` | `UpdateURI` | Custom update server URL |
+| `Requires Plugins` | `RequiresPlugins` | Comma-separated slugs of required plugins |
 
 ## Activation, Deactivation, and Uninstall Hooks
 

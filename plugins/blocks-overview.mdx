@@ -1,7 +1,7 @@
 ---
 title: "Custom Block Development: Extend the WordPress Editor"
 sidebarTitle: "Blocks Overview"
-description: "Build custom Gutenberg blocks using block.json, PHP render callbacks, and JavaScript edit/save functions to create reusable content components."
+description: "Build custom WordPress blocks using block.json, PHP render callbacks, and JavaScript edit/save functions to create reusable content components."
 ---
 
 The block editor — introduced in WordPress 5.0 and often called Gutenberg — replaces the classic TinyMCE editor with a component-driven interface where every piece of content is a discrete, configurable block. As a developer, you can ship your own blocks inside a plugin: each block defines its editing UI in JavaScript, its front-end output either in JavaScript (static blocks) or PHP (dynamic blocks), and its metadata in a `block.json` file that WordPress reads at registration time.
@@ -60,7 +60,7 @@ The block editor — introduced in WordPress 5.0 and often called Gutenberg — 
 
 Every custom block needs at minimum three files: a metadata manifest (`block.json`), a PHP registration file, and a JavaScript source file containing the `edit` function (and `save` for static blocks).
 
-```
+```text
 my-plugin/
 ├── my-plugin.php           # Plugin header + register_block_type() call
 └── blocks/
@@ -83,7 +83,7 @@ WordPress ships over 90 built-in blocks, each living as a subdirectory under `wp
 
 Browsing these files is the fastest way to understand real-world attribute shapes, support flags, and render patterns — they cover every combination of static, dynamic, and interactivity-enabled blocks.
 
-```
+```text
 wp-includes/blocks/
 ├── paragraph/
 │   └── block.json

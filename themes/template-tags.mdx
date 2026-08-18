@@ -1,7 +1,7 @@
 ---
 title: "WordPress Template Tags: Output Content in Theme Files"
 sidebarTitle: "Template Tags"
-description: "Reference for the most-used WordPress template tags covering post content, links, author data, dates, taxonomies, featured images, navigation, and structural hooks."
+description: "Reference for core WordPress template tags: post content, permalinks, author data, dates, taxonomies, featured images, navigation, and structural hooks."
 ---
 
 Template tags are PHP functions designed to be called directly inside WordPress template files. Most of them either echo output immediately (the `the_*` family) or return a value for you to manipulate before displaying (the `get_the_*` family). They are only meaningful inside the WordPress Loop or after a call to `setup_postdata()`, because they rely on the global `$post` object being set to the current item. Understanding which variant to use — and when — is central to writing clean, secure theme templates.

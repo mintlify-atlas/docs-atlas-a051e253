@@ -1,5 +1,5 @@
 ---
-title: "Register Custom Taxonomies in WordPress"
+title: "Registering Custom Taxonomies for WordPress Post Types"
 sidebarTitle: "Custom Taxonomies"
 description: "Use register_taxonomy() to create hierarchical or flat custom taxonomies with full REST API and block editor support for any post type."
 ---
@@ -140,14 +140,16 @@ if ( ! is_wp_error( $book_genres ) ) {
 
 ## Setting Terms on a Post
 
-`wp_set_post_terms( $post_id, $terms, $taxonomy, $append )` replaces or appends terms on a post. For hierarchical taxonomies, pass term IDs; for flat taxonomies, slugs or names work as well:
+`wp_set_post_terms( $post_id, $terms, $taxonomy, $append = false )` replaces or appends terms on a post. For hierarchical taxonomies, you **must** pass integer term IDs — WordPress automatically casts values to integers, so string slugs will resolve to `0`. For flat (non-hierarchical) taxonomies, slugs or names work as well as IDs:
 
 ```php
 <?php
-// Replace all genre terms on post 42 with 'fiction' and 'thriller' (by slug).
-wp_set_post_terms( 42, array( 'fiction', 'thriller' ), 'genre' );
+// Replace all genre terms on post 42 using term IDs (required for hierarchical taxonomies).
+// Hierarchical taxonomies like 'genre' must use integer term IDs, not slugs.
+wp_set_post_terms( 42, array( 7, 12 ), 'genre' );
 
-// Append a term without removing existing ones.
+// For flat (non-hierarchical) taxonomies, slugs or names also work.
+// Append a tag without removing existing ones by passing true as the fourth argument.
 wp_set_post_terms( 42, array( 'bestseller' ), 'book_tag', true );
 ```
 

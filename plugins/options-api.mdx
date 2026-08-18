@@ -12,8 +12,8 @@ Options are stored in the `wp_options` table as serialized name–value pairs. W
 
 ### Function Signatures
 
-<ParamField body="add_option( $name, $value, $deprecated, $autoload )" type="function">
-  Inserts a new option **only if it does not already exist**. Returns `true` on success, `false` if the option already exists. The `$deprecated` parameter is no longer used. Pass `$autoload = false` to prevent the option from being loaded on every page.
+<ParamField body="add_option( $option, $value, $deprecated, $autoload )" type="function">
+  Inserts a new option **only if it does not already exist**. Returns `true` on success, `false` if the option already exists. The `$deprecated` parameter (`''` by default) is no longer used and triggers a deprecation notice if non-empty. `$autoload` defaults to `null`, letting WordPress decide based on option size; pass `true` or `false` to override.
 </ParamField>
 
 <ParamField body="get_option( $option, $default_value )" type="function">
@@ -21,7 +21,7 @@ Options are stored in the `wp_options` table as serialized name–value pairs. W
 </ParamField>
 
 <ParamField body="update_option( $option, $value, $autoload )" type="function">
-  Stores a value for the named option. If the option does not exist, it is created (equivalent to `add_option()`). Returns `false` if the value has not changed or the update failed. Pass `$autoload = false` to stop the option loading on every request.
+  Stores a value for the named option. If the option does not exist, it is created (equivalent to `add_option()`). Returns `false` if the value has not changed or the update failed. `$autoload` defaults to `null`, which preserves the existing autoload setting for existing options; pass `true` or `false` to explicitly control autoloading.
 </ParamField>
 
 <ParamField body="delete_option( $option )" type="function">

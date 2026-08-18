@@ -166,6 +166,6 @@ With WordPress installed and a working plugin skeleton in place, you are ready t
 - Use `register_post_type()` and `register_taxonomy()` to model custom data structures.
 - Use `add_filter( 'the_content', ... )` to transform post content on output.
 - Use `WP_Query` to build custom database queries without writing raw SQL.
-- Use `wp_enqueue_scripts` and `wp_enqueue_style` to load assets correctly.
+- Use `wp_enqueue_script()` and `wp_enqueue_style()` inside the `wp_enqueue_scripts` action to load assets correctly.
 
 For a complete reference of actions, filters, and WordPress APIs, see the [Plugin Development Overview](/plugins/overview).

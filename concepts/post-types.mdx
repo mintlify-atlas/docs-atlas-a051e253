@@ -41,7 +41,9 @@ Every post in memory is an instance of `WP_Post` (defined in `wp-includes/class-
 </ResponseField>
 
 <ResponseField name="post_status" type="string">
-  Lifecycle state of the post: `publish`, `draft`, `pending`, `private`, or `trash`.
+  Lifecycle state of the post: `publish`, `draft`, `pending`, `private`, `trash`,
+  `future` (scheduled), `auto-draft` (unsaved draft), or `inherit` (used by attachments
+  and revisions that inherit the parent's visibility).
 </ResponseField>
 
 <ResponseField name="post_type" type="string">
@@ -140,9 +142,12 @@ Post statuses control whether content is publicly visible and who can access it.
 |---|---|---|
 | Published | `publish` | Publicly visible to all visitors |
 | Draft | `draft` | Only visible to editors and authors in the admin |
-| Pending Review | `pending` | Awaiting editorial approval |
+| Pending Review | `pending` | Awaiting editorial approval; not yet published |
 | Private | `private` | Visible only to logged-in users with sufficient capability |
 | Trash | `trash` | Soft-deleted; excluded from all queries by default |
+| Scheduled | `future` | Publication is scheduled for a future date/time |
+| Auto Draft | `auto-draft` | Unsaved in-progress draft created automatically by the editor |
+| Inherit | `inherit` | Used by attachments and revisions; visibility follows the parent post |
 
 By default, `get_posts()` and `WP_Query` return only `publish` posts. Pass a `post_status` argument to query other statuses — but verify capabilities first to avoid leaking private content.
 

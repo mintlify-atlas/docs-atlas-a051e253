@@ -8,7 +8,7 @@ The WordPress Settings API provides a structured, secure way to add options page
 
 ## How the Settings API Flows
 
-```
+```text
 register_setting()        — Tells WordPress the option name, group, and sanitize callback.
     ↓
 add_settings_section()    — Creates a logical grouping (with optional header text) on a page.
@@ -33,14 +33,14 @@ register_setting( $option_group, $option_name, $args );
 |---|---|---|
 | `$option_group` | `string` | A unique group name shared between `register_setting()` and `settings_fields()`. |
 | `$option_name` | `string` | The option key stored in `wp_options` and retrieved with `get_option()`. |
-| `$args` | `array` | Optional. Accepts `type`, `description`, `sanitize_callback`, `default`, and `show_in_rest`. |
+| `$args` | `array` | Optional. Accepts `type`, `label`, `description`, `sanitize_callback`, `default`, and `show_in_rest`. |
 
 ## `add_settings_section()`
 
 Creates a visual grouping on a settings page, with an optional title and description rendered by a callback.
 
 ```php
-add_settings_section( $id, $title, $callback, $page );
+add_settings_section( $id, $title, $callback, $page, $args = array() );
 ```
 
 | Parameter | Type | Description |
@@ -49,6 +49,7 @@ add_settings_section( $id, $title, $callback, $page );
 | `$title` | `string` | Human-readable heading displayed above the section. |
 | `$callback` | `callable` | Function that outputs introductory HTML for the section. Pass `'__return_false'` for no description. |
 | `$page` | `string` | The page slug passed to `do_settings_sections()` — must match `add_options_page()`. |
+| `$args` | `array` | Optional. Accepts `before_section`, `after_section`, and `section_class` for custom HTML wrapping. |
 
 ## `add_settings_field()`
 

@@ -1,7 +1,7 @@
 ---
-title: "The WordPress Loop: Rendering Posts in Templates"
+title: "The WordPress Loop: Rendering Posts in Theme Templates"
 sidebarTitle: "The Loop"
-description: "Master the WordPress Loop: how have_posts() and the_post() iterate over query results, which template tags to use, and how to build custom loops with WP_Query."
+description: "Master the WordPress Loop: how have_posts() and the_post() iterate query results, which template tags to use, and how to run custom loops with WP_Query."
 ---
 
 The Loop is the PHP control structure that every WordPress theme uses to render posts. When WordPress handles a request, it runs the main query and stores the results in the global `$wp_query` object. The Loop then iterates over those results — calling `have_posts()` to check whether posts remain and `the_post()` to advance the pointer and populate global post data — so that template tags like `the_title()` and `the_content()` automatically output the correct values for each post.

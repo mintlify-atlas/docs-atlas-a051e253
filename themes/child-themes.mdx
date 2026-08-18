@@ -1,7 +1,7 @@
 ---
 title: "Create a WordPress Child Theme to Customize Safely"
 sidebarTitle: "Child Themes"
-description: "Build a WordPress child theme with a style.css Template header to safely override parent styles, templates, and functions without losing changes on updates."
+description: "Build a WordPress child theme using the style.css Template header to override parent styles, templates, and functions without losing changes on updates."
 ---
 
 A child theme inherits all the templates, styles, and functionality of its parent while letting you override only the parts you want to change. When you activate a child theme, WordPress loads the parent theme's files as a base and then checks the child theme's directory first whenever it looks for a template, a stylesheet, or a function. The core benefit is that customizations live entirely in the child theme directory — upgrading the parent theme replaces only the parent's files and leaves your changes intact. This makes child themes the recommended approach any time you need to customize a theme you did not author.
@@ -105,7 +105,7 @@ WordPress uses `locate_template()` (which calls `get_stylesheet_directory()` fir
 
 For classic PHP templates, override with a `.php` file at the same path:
 
-```
+```text
 wp-content/themes/classic-child/
 ├── style.css
 ├── functions.php
